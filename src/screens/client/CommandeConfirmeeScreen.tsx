@@ -1,0 +1,212 @@
+import React, { useEffect, useState } from 'react';
+import { 
+  View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator 
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { useCart } from '../../context/CartContext';
+import { useSupabase } from '../../context/SupabaseContext';
+import { useAuth } from '../../context/AuthContext';
+import { useUser } from '../../context/UserContext';
+import { generateCommandeReference } from '../../utils/generateCommandeId';
+
+type Props = {
+  navigation: any;
+  route: any;
+};
+
+export default function CommandeConfirmeeScreen({ navigation, route }: Props) {
+  const { adresse, telephone, total, instructions, modePaiement } = route.params;
+  const { items, clearCart } = useCart();
+  const { createCommandeWithItems, getNextSequence } = useSupabase();  // ✅ Ajouté
+  const { user: authUser } = useAuth();
+  const { user } = useUser();
+
+  const [isSaving, setIsSaving] = useState(true);
+  const [commandeId, setCommandeId] = useState<number | null>(null);
+  const [commandeReference, setCommandeReference] = useState<string | null>(null);  // ✅ Ajouté
+
+  const [itemsSnapshot] = useState(items);
+  const userId = authUser?.id || '00000000-0000-0000-0000-000000000001';
+
+  useEffect(() => {
+    saveCommande();
+  }, []);
+
+  const saveCommande = async () => {
+    try {
+      console.log("📦 Sauvegarde de la commande dans Supabase...");
+
+      // ✅ 1. Calculer le numéro séquentiel du jour
+      const sequence = await getNextSequence();
+      console.log('🔢 Prochaine séquence:', sequence);
+
+      // ✅ 2. Générer la référence unique
+      const nomClient = user?.nom || authUser?.nom || 'Client';
+      const reference = generateCommandeReference(nomClient, sequence);
+      console.log('📋 Référence générée:', reference);
+
+      // ✅ 3. Construire la commande
+      const commande = {
+        user_id: userId,
+        adresse: adresse,
+        telephone: telephone,
+        total: total,
+        status: 'en_attente',
+        instructions: instructions || '',
+        mode_paiement: modePaiement || 'Livraison',
+        reference: reference,
+      };
+
+      const result = await createCommandeWithItems(commande, items);
+      setCommandeId(result.id);
+      setCommandeReference(reference);
+      console.log("✅ Commande sauvegardée avec ID:", result.id, "Réf:", reference);
+
+      clearCart();
+    } catch (error) {
+      console.error("❌ Erreur sauvegarde:", error);
+      Alert.alert('Erreur', 'Impossible d\'enregistrer la commande');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (isSaving) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#2E7D32" />
+          <Text style={styles.loadingText}>Enregistrement de la commande...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar style="dark" />
+      
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.iconContainer}>
+          <Text style={styles.icon}>✅</Text>
+          <Text style={styles.successTitle}>Commande confirmée !</Text>
+          {/* ✅ AFFICHER LA RÉFÉRENCE (pas l'ID) */}
+          {commandeReference && (
+            <Text style={styles.orderNumber}>📋 {commandeReference}</Text>
+          )}
+        </View>
+
+        <View style={styles.messageContainer}>
+          <Text style={styles.messageText}>
+            Votre commande a été passée avec succès ! 🎉
+          </Text>
+          <Text style={styles.messageSubText}>
+            Un livreur sera chez vous dans les plus brefs délais.
+          </Text>
+        </View>
+
+        <View style={styles.recapContainer}>
+          <Text style={styles.recapTitle}>📋 Récapitulatif</Text>
+          
+          <View style={styles.recapRow}>
+            <Text style={styles.recapLabel}>📦 Total</Text>
+            <Text style={styles.recapValue}>{total.toLocaleString()} FCFA</Text>
+          </View>
+          
+          <View style={styles.recapRow}>
+            <Text style={styles.recapLabel}>📍 Adresse</Text>
+            <Text style={styles.recapValue}>{adresse}</Text>
+          </View>
+          
+          <View style={styles.recapRow}>
+            <Text style={styles.recapLabel}>📞 Téléphone</Text>
+            <Text style={styles.recapValue}>{telephone}</Text>
+          </View>
+
+          {modePaiement && (
+            <View style={styles.recapRow}>
+              <Text style={styles.recapLabel}>💳 Paiement</Text>
+              <Text style={styles.recapValue}>{modePaiement}</Text>
+            </View>
+          )}
+
+          {instructions && instructions.trim() !== '' && (
+            <View style={styles.recapRow}>
+              <Text style={styles.recapLabel}>📝 Repère</Text>
+              <Text style={styles.recapValue}>{instructions}</Text>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.recapContainer}>
+          <Text style={styles.recapTitle}>🛒 Articles commandés</Text>
+          {itemsSnapshot.map((item) => (
+            <View key={item.id} style={styles.recapRow}>
+              <Text style={styles.recapLabel}>
+                {item.image} {item.name} x{item.quantity}
+              </Text>
+              <Text style={styles.recapValue}>{item.price}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.tipsContainer}>
+          <Text style={styles.tipsTitle}>💡 Conseils</Text>
+          <Text style={styles.tipsText}>• Restez disponible pour recevoir votre commande</Text>
+          <Text style={styles.tipsText}>• Préparez le montant exact si vous payez à la livraison</Text>
+          <Text style={styles.tipsText}>• Vous pouvez suivre votre commande dans "Mes commandes" 📦</Text>
+        </View>
+
+        <View style={styles.actionsContainer}>
+          <TouchableOpacity 
+            style={styles.primaryButton}
+            onPress={() => navigation.navigate('Home')}
+          >
+            <Text style={styles.primaryButtonText}>🏠 Retour à l'accueil</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={styles.secondaryButton}
+            onPress={() => {
+              if (commandeId) {
+                navigation.navigate('SuiviCommande', { commandeId });
+              } else {
+                navigation.navigate('Commandes');
+              }
+            }}
+          >
+            <Text style={styles.secondaryButtonText}>📦 Suivre ma commande</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F9F6F0' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 15, fontSize: 16, color: '#666' },
+  scrollContent: { flexGrow: 1, padding: 20, alignItems: 'center' },
+  iconContainer: { alignItems: 'center', marginTop: 30, marginBottom: 20 },
+  icon: { fontSize: 80, marginBottom: 10 },
+  successTitle: { fontSize: 28, fontWeight: 'bold', color: '#2E7D32' },
+  orderNumber: { fontSize: 16, color: '#FF8C42', fontWeight: '600', marginTop: 5 },
+  messageContainer: { backgroundColor: 'white', borderRadius: 15, padding: 20, marginBottom: 20, alignItems: 'center', width: '100%' },
+  messageText: { fontSize: 18, fontWeight: '600', color: '#333', textAlign: 'center' },
+  messageSubText: { fontSize: 14, color: '#666', marginTop: 8, textAlign: 'center' },
+  recapContainer: { backgroundColor: 'white', borderRadius: 15, padding: 20, marginBottom: 20, width: '100%' },
+  recapTitle: { fontSize: 18, fontWeight: 'bold', color: '#333', marginBottom: 15 },
+  recapRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
+  recapLabel: { fontSize: 14, color: '#666', flex: 1 },
+  recapValue: { fontSize: 14, fontWeight: '500', color: '#333', textAlign: 'right', marginLeft: 10 },
+  tipsContainer: { backgroundColor: '#FFF3E0', borderRadius: 15, padding: 20, marginBottom: 20, width: '100%' },
+  tipsTitle: { fontSize: 16, fontWeight: 'bold', color: '#E65100', marginBottom: 10 },
+  tipsText: { fontSize: 14, color: '#BF360C', marginBottom: 6 },
+  actionsContainer: { width: '100%', marginTop: 10 },
+  primaryButton: { backgroundColor: '#2E7D32', padding: 15, borderRadius: 12, alignItems: 'center', marginBottom: 10 },
+  primaryButtonText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
+  secondaryButton: { backgroundColor: 'white', padding: 15, borderRadius: 12, alignItems: 'center', borderWidth: 2, borderColor: '#FF8C42' },
+  secondaryButtonText: { color: '#FF8C42', fontSize: 16, fontWeight: 'bold' },
+});
