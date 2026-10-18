@@ -4,7 +4,7 @@
  */
 
 // ✅ Token public Mapbox (safe à exposer)
-const MAPBOX_TOKEN = 'pk.eyJ1Ijoicm9sYW5kaG91bG91IiwiYSI6ImNtdWljbHFsYTBxbnYyeXF5dGI2YnlkMmoifQ.v9vSHaiDS0pixqCi4xwXBg';
+const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || 'MA_CLE_MAPBOX_ICI';
 
 const MAPBOX_BASE_URL = 'https://api.mapbox.com/directions/v5/mapbox';
 
