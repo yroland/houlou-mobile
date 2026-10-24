@@ -44,9 +44,9 @@ export default function CustomDrawer(props: any) {
     );
   };
 
+  // ✅ Supprimé : "Accueil" et "Nos partenaires"
+  // ✅ Supprimé : La section "ESPACES PRO"
   const menuItems = [
-    { icon: '🏠', label: 'Accueil', screen: 'Home' },
-    { icon: '🤝', label: 'Nos partenaires', screen: 'Partenaires' },
     { icon: '❤️', label: 'Mes favoris', screen: 'Favorites', badge: getFavoritesCount() },
     { icon: '🛒', label: 'Mon panier', screen: 'Cart', badge: getItemCount() },
     { icon: '📦', label: 'Mes commandes', screen: 'Commandes' },
@@ -109,42 +109,6 @@ export default function CustomDrawer(props: any) {
           </TouchableOpacity>
         ))}
 
-        {/* ✅ SECTION ESPACES PRO */}
-        <View style={styles.divider} />
-        <Text style={styles.sectionLabel}>ESPACES PRO</Text>
-
-        <TouchableOpacity
-          style={styles.proItem}
-          onPress={() => {
-            lightHaptic();
-            props.navigation.closeDrawer();
-            props.navigation.navigate('LivreurDashboard');
-          }}
-        >
-          <Text style={styles.proIcon}>🛵</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.proTitle}>Espace Livreur</Text>
-            <Text style={styles.proSubtitle}>Gérer mes livraisons</Text>
-          </View>
-          <Text style={styles.proArrow}>→</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.proItem}
-          onPress={() => {
-            lightHaptic();
-            props.navigation.closeDrawer();
-            props.navigation.navigate('CoursierDashboard');
-          }}
-        >
-          <Text style={styles.proIcon}>🏃</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.proTitle}>Espace Coursier</Text>
-            <Text style={styles.proSubtitle}>Voir les courses au marché</Text>
-          </View>
-          <Text style={styles.proArrow}>→</Text>
-        </TouchableOpacity>
-
         <View style={styles.divider} />
 
         <View style={styles.versionContainer}>
@@ -206,45 +170,6 @@ const styles = StyleSheet.create({
   divider: {
     height: 1, backgroundColor: '#E0E0E0',
     marginVertical: 15, marginHorizontal: 20,
-  },
-
-  // ✅ Espaces pro
-  sectionLabel: {
-    fontSize: 11,
-    color: '#999',
-    fontWeight: '700',
-    letterSpacing: 1,
-    marginHorizontal: 20,
-    marginBottom: 8,
-    marginTop: 5,
-  },
-  proItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0F7FF',
-    marginHorizontal: 15,
-    marginBottom: 8,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#BBDEFB',
-  },
-  proIcon: { fontSize: 24, marginRight: 12 },
-  proTitle: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#2196F3',
-  },
-  proSubtitle: {
-    fontSize: 11,
-    color: '#666',
-    marginTop: 2,
-  },
-  proArrow: {
-    fontSize: 18,
-    color: '#2196F3',
-    fontWeight: 'bold',
   },
 
   versionContainer: { alignItems: 'center', paddingVertical: 10 },

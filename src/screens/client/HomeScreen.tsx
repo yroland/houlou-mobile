@@ -314,8 +314,16 @@ export default function HomeScreen({ navigation }: Props) {
               </View>
 
               <View style={styles.gridImageContainer}>
-                <Text style={styles.gridImageEmoji}>{produit.image}</Text>
-              </View>
+  {produit.image?.startsWith('http') ? (
+    <Image
+      source={{ uri: produit.image }}
+      style={{ width: '100%', height: '100%', borderRadius: 48 }}
+      resizeMode="cover"
+    />
+  ) : (
+    <Text style={styles.gridImageEmoji}>{produit.image || '📦'}</Text>
+  )}
+</View>
 
               <View style={styles.gridInfo}>
                 <Text style={styles.gridName} numberOfLines={1}>

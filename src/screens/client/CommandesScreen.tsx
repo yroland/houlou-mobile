@@ -32,9 +32,10 @@ export default function CommandesScreen({ navigation }: any) {
       setLoading(true);
       console.log("🔍 Récupération des commandes...");
 
-      const data = await supabaseFetch(
-        `commandes?select=id,adresse,telephone,total,status,created_at&user_id=eq.${userId}&order=created_at.desc`
-      );
+      // ✅ On ne récupère que les commandes NON livrées
+const data = await supabaseFetch(
+  `commandes?select=id,adresse,telephone,total,status,created_at&user_id=eq.${userId}&status=neq.livré&order=created_at.desc`
+);
 
       console.log("✅ Commandes récupérées:", data?.length || 0);
       setCommandes(data || []);

@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, RefreshControl } from 'react-native';
+import { 
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, 
+  Alert, ActivityIndicator, RefreshControl, Image // ✅ Image importée
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useCart } from '../../context/CartContext';
@@ -92,58 +95,72 @@ export default function CategoryScreen({ navigation, route }: Props) {
           style={styles.scrollContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          {filteredProducts.map((product) => (
-            <TouchableOpacity 
-              key={product.id} 
-              style={styles.productCard}
-              onPress={() => {
-                lightHaptic();
-                navigation.navigate('ProductDetail', { product });
-              }}
-            >
-              <View style={styles.productImage}>
-                <Text style={styles.productEmoji}>{product.image}</Text>
-              </View>
-              <View style={styles.productInfo}>
-                <Text style={styles.productName}>{product.nom}</Text>
-                <Text style={styles.productOrigin}>{product.origine}</Text>
-                <Text style={styles.productPrice}>{product.prix}</Text>
-              </View>
-              
-              <View style={styles.productActions}>
-                <TouchableOpacity 
-                  style={styles.favBtn}
-                  onPress={async (e) => {
-                    e.stopPropagation();
-                    lightHaptic();
-                    if (isFavorite(product.id)) {
-                      removeFromFavorites(product.id);
-                      await removeFavSupabase(userId, product.id);
-                    } else {
-                      addToFavorites(product);
-                      await addFavSupabase(userId, product.id);
-                    }
-                  }}
-                >
-                  <Text style={styles.favBtnText}>
-                    {isFavorite(product.id) ? '❤️' : '🤍'}
-                  </Text>
-                </TouchableOpacity>
+          {filteredProducts.map((product) => {
+            const isUrl = product.image?.startsWith('http');
+            
+            return (
+              <TouchableOpacity 
+                key={product.id} 
+                style={styles.productCard}
+                onPress={() => {
+                  lightHaptic();
+                  navigation.navigate('ProductDetail', { product });
+                }}
+              >
+                {/* ✅ Image avec gestion URL/Emoji */}
+                <View style={styles.productImage}>
+                  {isUrl ? (
+                    <Image 
+                      source={{ uri: product.image }} 
+                      style={{ width: '100%', height: '100%', borderRadius: 28 }} 
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Text style={styles.productEmoji}>{product.image || '📦'}</Text>
+                  )}
+                </View>
+
+                <View style={styles.productInfo}>
+                  <Text style={styles.productName}>{product.nom}</Text>
+                  <Text style={styles.productOrigin}>{product.origine}</Text>
+                  <Text style={styles.productPrice}>{product.prix}</Text>
+                </View>
                 
-                <TouchableOpacity 
-                  style={styles.addBtn}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    lightHaptic();
-                    addToCart(product);
-                    Alert.alert('✅ Ajouté', `${product.nom} ajouté au panier`);
-                  }}
-                >
-                  <Text style={styles.addBtnText}>+</Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableOpacity>
-          ))}
+                <View style={styles.productActions}>
+                  <TouchableOpacity 
+                    style={styles.favBtn}
+                    onPress={async (e) => {
+                      e.stopPropagation();
+                      lightHaptic();
+                      if (isFavorite(product.id)) {
+                        removeFromFavorites(product.id);
+                        await removeFavSupabase(userId, product.id);
+                      } else {
+                        addToFavorites(product);
+                        await addFavSupabase(userId, product.id);
+                      }
+                    }}
+                  >
+                    <Text style={styles.favBtnText}>
+                      {isFavorite(product.id) ? '❤️' : '🤍'}
+                    </Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity 
+                    style={styles.addBtn}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      lightHaptic();
+                      addToCart(product);
+                      Alert.alert('✅ Ajouté', `${product.nom} ajouté au panier`);
+                    }}
+                  >
+                    <Text style={styles.addBtnText}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       )}
     </SafeAreaView>
@@ -153,38 +170,57 @@ export default function CategoryScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9F6F0' },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 20, paddingVertical: 15,
     backgroundColor: '#2E7D32',
-    borderBottomLeftRadius: 25,
-    borderBottomRightRadius: 25,
+    borderBottomLeftRadius: 25, borderBottomRightRadius: 25,
   },
   backButton: { fontSize: 28, color: 'white' },
   titre: { fontSize: 20, fontWeight: 'bold', color: 'white' },
-  badgeContainer: { backgroundColor: '#FF8C42', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
+  badgeContainer: { 
+    backgroundColor: '#FF8C42', borderRadius: 20, 
+    paddingHorizontal: 10, paddingVertical: 4 
+  },
   badgeCount: { color: 'white', fontSize: 14, fontWeight: 'bold' },
+  
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { marginTop: 10, color: '#666' },
+  
   emptyContainer: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 30 },
   emptyEmoji: { fontSize: 80, marginBottom: 20 },
   emptyTitle: { fontSize: 24, fontWeight: 'bold', color: '#333', marginBottom: 10 },
   emptyText: { fontSize: 16, color: '#999', textAlign: 'center', marginBottom: 30 },
-  shoppingBtn: { backgroundColor: '#2E7D32', paddingHorizontal: 35, paddingVertical: 15, borderRadius: 30 },
+  shoppingBtn: { 
+    backgroundColor: '#2E7D32', paddingHorizontal: 35, 
+    paddingVertical: 15, borderRadius: 30 
+  },
   shoppingBtnText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
+  
   scrollContent: { flex: 1, padding: 15 },
-  productCard: { flexDirection: 'row', backgroundColor: 'white', borderRadius: 15, padding: 12, marginBottom: 12, alignItems: 'center' },
-  productImage: { width: 55, height: 55, borderRadius: 28, backgroundColor: '#F9F6F0', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  productCard: { 
+    flexDirection: 'row', backgroundColor: 'white', borderRadius: 15, 
+    padding: 12, marginBottom: 12, alignItems: 'center' 
+  },
+  productImage: { 
+    width: 55, height: 55, borderRadius: 28, backgroundColor: '#F9F6F0', 
+    justifyContent: 'center', alignItems: 'center', marginRight: 12,
+    overflow: 'hidden' // ✅ Pour que l'image respecte le border radius
+  },
   productEmoji: { fontSize: 28 },
   productInfo: { flex: 1 },
   productName: { fontSize: 16, fontWeight: '600', color: '#333' },
   productOrigin: { fontSize: 12, color: '#FF8C42', marginTop: 2 },
   productPrice: { fontSize: 14, fontWeight: 'bold', color: '#2E7D32', marginTop: 4 },
   productActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  favBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFF', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#FF8C42' },
+  favBtn: { 
+    width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFF', 
+    justifyContent: 'center', alignItems: 'center', 
+    borderWidth: 1, borderColor: '#FF8C42' 
+  },
   favBtnText: { fontSize: 18 },
-  addBtn: { backgroundColor: '#FF8C42', width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
+  addBtn: { 
+    backgroundColor: '#FF8C42', width: 36, height: 36, borderRadius: 18, 
+    justifyContent: 'center', alignItems: 'center' 
+  },
   addBtnText: { color: 'white', fontSize: 20, fontWeight: 'bold' },
 });
