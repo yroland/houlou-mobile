@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { 
   View, Text, StyleSheet, ScrollView, TouchableOpacity, 
-  Alert, Animated, PanResponder, Modal 
+  Alert, Animated, PanResponder, Modal, Image // ✅ Image importée
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -50,6 +50,8 @@ const SwipeableCartItem = ({
     })
   ).current;
 
+  const isUrl = item.image?.startsWith('http');
+
   return (
     <Animated.View
       style={[
@@ -71,7 +73,16 @@ const SwipeableCartItem = ({
         onPressOut={() => setIsPressed(false)}
       >
         <View style={styles.productImage}>
-          <Text style={styles.productEmoji}>{item.image}</Text>
+          {/* ✅ CORRECTION IMAGE/EMOJI */}
+          {isUrl ? (
+            <Image 
+              source={{ uri: item.image }} 
+              style={{ width: '100%', height: '100%', borderRadius: 28 }} 
+              resizeMode="cover"
+            />
+          ) : (
+            <Text style={styles.productEmoji}>{item.image}</Text>
+          )}
         </View>
 
         <View style={styles.productInfo}>
@@ -287,7 +298,16 @@ export default function CartScreen({ navigation }: any) {
             {selectedItem && (
               <View style={styles.modalHeader}>
                 <View style={styles.modalProductImage}>
-                  <Text style={styles.modalProductEmoji}>{selectedItem.image}</Text>
+                  {/* ✅ CORRECTION IMAGE/EMOJI DANS LE MODAL */}
+                  {selectedItem.image?.startsWith('http') ? (
+                    <Image 
+                      source={{ uri: selectedItem.image }} 
+                      style={{ width: '100%', height: '100%', borderRadius: 25 }} 
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Text style={styles.modalProductEmoji}>{selectedItem.image}</Text>
+                  )}
                 </View>
                 <View style={styles.modalProductInfo}>
                   <Text style={styles.modalProductName} numberOfLines={1}>
@@ -404,6 +424,7 @@ const styles = StyleSheet.create({
   productImage: {
     width: 55, height: 55, borderRadius: 28, backgroundColor: '#F9F6F0',
     justifyContent: 'center', alignItems: 'center', marginRight: 12,
+    overflow: 'hidden', // ✅ Pour respecter les bords arrondis de l'image
   },
   productEmoji: { fontSize: 28 },
   productInfo: { flex: 1 },
@@ -417,7 +438,6 @@ const styles = StyleSheet.create({
   qtyBtnText: { fontSize: 16, fontWeight: 'bold', color: '#2E7D32' },
   qtyValue: { fontSize: 14, fontWeight: 'bold', marginHorizontal: 12, color: '#333' },
 
-  // ✅ ICÔNE CORBEILLE
   deleteBtn: {
     width: 40, height: 40, borderRadius: 20,
     backgroundColor: '#FFEBEE',
@@ -460,6 +480,7 @@ const styles = StyleSheet.create({
   modalProductImage: {
     width: 50, height: 50, borderRadius: 25, backgroundColor: '#F9F6F0',
     justifyContent: 'center', alignItems: 'center', marginRight: 12,
+    overflow: 'hidden', // ✅
   },
   modalProductEmoji: { fontSize: 26 },
   modalProductInfo: { flex: 1 },

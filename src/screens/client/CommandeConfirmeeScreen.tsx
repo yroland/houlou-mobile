@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { 
-  View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator 
+  View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, ActivityIndicator, Image // ✅ Image importée
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -18,13 +18,13 @@ type Props = {
 export default function CommandeConfirmeeScreen({ navigation, route }: Props) {
   const { adresse, telephone, total, instructions, modePaiement } = route.params;
   const { items, clearCart } = useCart();
-  const { createCommandeWithItems, getNextSequence } = useSupabase();  // ✅ Ajouté
+  const { createCommandeWithItems, getNextSequence } = useSupabase(); 
   const { user: authUser } = useAuth();
   const { user } = useUser();
 
   const [isSaving, setIsSaving] = useState(true);
   const [commandeId, setCommandeId] = useState<number | null>(null);
-  const [commandeReference, setCommandeReference] = useState<string | null>(null);  // ✅ Ajouté
+  const [commandeReference, setCommandeReference] = useState<string | null>(null); 
 
   const [itemsSnapshot] = useState(items);
   const userId = authUser?.id || '00000000-0000-0000-0000-000000000001';
@@ -37,16 +37,13 @@ export default function CommandeConfirmeeScreen({ navigation, route }: Props) {
     try {
       console.log("📦 Sauvegarde de la commande dans Supabase...");
 
-      // ✅ 1. Calculer le numéro séquentiel du jour
       const sequence = await getNextSequence();
       console.log('🔢 Prochaine séquence:', sequence);
 
-      // ✅ 2. Générer la référence unique
       const nomClient = user?.nom || authUser?.nom || 'Client';
       const reference = generateCommandeReference(nomClient, sequence);
       console.log('📋 Référence générée:', reference);
 
-      // ✅ 3. Construire la commande
       const commande = {
         user_id: userId,
         adresse: adresse,
@@ -91,7 +88,6 @@ export default function CommandeConfirmeeScreen({ navigation, route }: Props) {
         <View style={styles.iconContainer}>
           <Text style={styles.icon}>✅</Text>
           <Text style={styles.successTitle}>Commande confirmée !</Text>
-          {/* ✅ AFFICHER LA RÉFÉRENCE (pas l'ID) */}
           {commandeReference && (
             <Text style={styles.orderNumber}>📋 {commandeReference}</Text>
           )}
@@ -141,14 +137,27 @@ export default function CommandeConfirmeeScreen({ navigation, route }: Props) {
 
         <View style={styles.recapContainer}>
           <Text style={styles.recapTitle}>🛒 Articles commandés</Text>
-          {itemsSnapshot.map((item) => (
-            <View key={item.id} style={styles.recapRow}>
-              <Text style={styles.recapLabel}>
-                {item.image} {item.name} x{item.quantity}
-              </Text>
-              <Text style={styles.recapValue}>{item.price}</Text>
-            </View>
-          ))}
+          {itemsSnapshot.map((item) => {
+            const isUrl = item.image?.startsWith('http');
+            return (
+              <View key={item.id} style={styles.recapRow}>
+                <View style={styles.itemLeftContainer}>
+                  {/* ✅ CORRECTION : Affichage Image ou Emoji */}
+                  <View style={styles.itemImageWrapper}>
+                    {isUrl ? (
+                      <Image source={{ uri: item.image }} style={styles.itemImage} resizeMode="cover" />
+                    ) : (
+                      <Text style={styles.itemEmoji}>{item.image}</Text>
+                    )}
+                  </View>
+                  <Text style={styles.itemLabel}>
+                    {item.name} x{item.quantity}
+                  </Text>
+                </View>
+                <Text style={styles.recapValue}>{item.price}</Text>
+              </View>
+            );
+          })}
         </View>
 
         <View style={styles.tipsContainer}>
@@ -198,9 +207,21 @@ const styles = StyleSheet.create({
   messageSubText: { fontSize: 14, color: '#666', marginTop: 8, textAlign: 'center' },
   recapContainer: { backgroundColor: 'white', borderRadius: 15, padding: 20, marginBottom: 20, width: '100%' },
   recapTitle: { fontSize: 18, fontWeight: 'bold', color: '#333', marginBottom: 15 },
-  recapRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
+  recapRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F5F5F5' },
   recapLabel: { fontSize: 14, color: '#666', flex: 1 },
   recapValue: { fontSize: 14, fontWeight: '500', color: '#333', textAlign: 'right', marginLeft: 10 },
+  
+  // ✅ Nouveaux styles pour les articles
+  itemLeftContainer: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  itemImageWrapper: {
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: '#F9F6F0', justifyContent: 'center', alignItems: 'center',
+    marginRight: 10, overflow: 'hidden', // Important pour que l'image respecte les bords arrondis
+  },
+  itemImage: { width: '100%', height: '100%' },
+  itemEmoji: { fontSize: 20 },
+  itemLabel: { fontSize: 14, color: '#666', flex: 1 },
+
   tipsContainer: { backgroundColor: '#FFF3E0', borderRadius: 15, padding: 20, marginBottom: 20, width: '100%' },
   tipsTitle: { fontSize: 16, fontWeight: 'bold', color: '#E65100', marginBottom: 10 },
   tipsText: { fontSize: 14, color: '#BF360C', marginBottom: 6 },

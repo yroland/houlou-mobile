@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   View, Text, StyleSheet, ScrollView, TouchableOpacity, 
-  ActivityIndicator, Alert, Linking, RefreshControl 
+  ActivityIndicator, Alert, Linking, RefreshControl, Image // ✅ Image importée
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -13,6 +13,10 @@ type ItemCommande = {
   produit_id: number;
   quantite: number;
   prix_unitaire: string;
+  produits?: { // ✅ Ajout du type pour la jointure
+    nom: string;
+    image: string;
+  };
 };
 
 type CommandeDetail = {
@@ -55,9 +59,10 @@ export default function CommandeDetailScreen({ navigation, route }: any) {
 
       setCommande(commandeData[0]);
 
-      // 2. Charger les items
+      // 2. Charger les items AVEC LES INFOS DU PRODUIT (nom + image)
+      // ✅ CORRECTION ICI : on ajoute produits(nom,image)
       const itemsData = await supabaseFetch(
-        `items_commande?select=id,produit_id,quantite,prix_unitaire&commande_id=eq.${commandeId}`
+        `items_commande?select=id,produit_id,quantite,prix_unitaire,produits(nom,image)&commande_id=eq.${commandeId}`
       );
 
       console.log('✅ Items chargés:', itemsData?.length || 0);
@@ -82,28 +87,28 @@ export default function CommandeDetailScreen({ navigation, route }: any) {
 
   // ============ HELPERS ============
   const getStatusColor = (status: string) => {
-  switch (status) {
-    case 'en_attente': return '#FF8C42';
-    case 'confirmee': return '#2196F3';
-    case 'en_cours': return '#FF8C42';
-    case 'en_livraison': return '#2196F3';
-    case 'livré': return '#2E7D32';
-    case 'annulé': return '#f44336';
-    default: return '#999';
-  }
-};
+    switch (status) {
+      case 'en_attente': return '#FF8C42';
+      case 'confirmee': return '#2196F3';
+      case 'en_cours': return '#FF8C42';
+      case 'en_livraison': return '#2196F3';
+      case 'livré': return '#2E7D32';
+      case 'annulé': return '#f44336';
+      default: return '#999';
+    }
+  };
 
   const getStatusLabel = (status: string) => {
-  switch (status) {
-    case 'en_attente': return '⏳ En attente';
-    case 'confirmee': return '✅ Confirmée';
-    case 'en_cours': return '🛒 Préparation en cours';
-    case 'en_livraison': return '🛵 En cours de livraison';
-    case 'livré': return '✅ Livré';
-    case 'annulé': return '❌ Annulé';
-    default: return status;
-  }
-};
+    switch (status) {
+      case 'en_attente': return '⏳ En attente';
+      case 'confirmee': return '✅ Confirmée';
+      case 'en_cours': return '🛒 Préparation en cours';
+      case 'en_livraison': return '🛵 En cours de livraison';
+      case 'livré': return '✅ Livré';
+      case 'annulé': return '❌ Annulé';
+      default: return status;
+    }
+  };
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -198,7 +203,6 @@ export default function CommandeDetailScreen({ navigation, route }: any) {
     <View style={styles.container}>
       <StatusBar style="light" />
 
-      {/* ====== HEADER ====== */}
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
           <Text style={styles.backButton}>←</Text>
@@ -218,7 +222,6 @@ export default function CommandeDetailScreen({ navigation, route }: any) {
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* ====== STATUT ====== */}
         <View
           style={[
             styles.statusCard,
@@ -226,12 +229,12 @@ export default function CommandeDetailScreen({ navigation, route }: any) {
           ]}
         >
           <Text style={styles.statusIcon}>
-  {commande.status === 'livré' ? '✅' :
-   commande.status === 'annulé' ? '❌' :
-   commande.status === 'en_livraison' ? '🛵' :
-   commande.status === 'en_cours' ? '🛒' :
-   commande.status === 'confirmee' ? '✅' : '⏳'}
-</Text>
+            {commande.status === 'livré' ? '✅' :
+             commande.status === 'annulé' ? '❌' :
+             commande.status === 'en_livraison' ? '🛵' :
+             commande.status === 'en_cours' ? '🛒' :
+             commande.status === 'confirmee' ? '✅' : '⏳'}
+          </Text>
           <Text
             style={[styles.statusLabel, { color: getStatusColor(commande.status) }]}
           >
@@ -242,33 +245,43 @@ export default function CommandeDetailScreen({ navigation, route }: any) {
           </Text>
         </View>
 
-        {/* ====== ARTICLES ====== */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>🛒 Articles commandés</Text>
 
           {items.length === 0 ? (
             <Text style={styles.emptyItemsText}>Aucun article trouvé</Text>
           ) : (
-            items.map((item) => (
-              <View key={item.id} style={styles.itemRow}>
-                <View style={styles.itemLeft}>
-                  <Text style={styles.itemQty}>{item.quantite}x</Text>
-                  <Text style={styles.itemName}>
-                    Produit #{item.produit_id}
+            items.map((item) => {
+              // ✅ Récupération de l'image depuis la jointure
+              const image = item.produits?.image;
+              const nom = item.produits?.nom || `Produit #${item.produit_id}`;
+              const isUrl = image?.startsWith('http');
+
+              return (
+                <View key={item.id} style={styles.itemRow}>
+                  <View style={styles.itemLeft}>
+                    {/* ✅ CORRECTION IMAGE/EMOJI */}
+                    <View style={{ width: 40, height: 40, borderRadius: 20, marginRight: 10, backgroundColor: '#F9F6F0', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+                      {isUrl ? (
+                        <Image source={{ uri: image }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                      ) : (
+                        <Text style={{ fontSize: 20 }}>{image || '📦'}</Text>
+                      )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.itemName} numberOfLines={2}>{nom}</Text>
+                      <Text style={styles.itemQty}>Quantité : {item.quantite}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.itemPrice}>
+                    {(parsePrice(item.prix_unitaire) * item.quantite).toLocaleString()} FCFA
                   </Text>
                 </View>
-                <Text style={styles.itemPrice}>
-                  {(
-                    parsePrice(item.prix_unitaire) * item.quantite
-                  ).toLocaleString()}{' '}
-                  FCFA
-                </Text>
-              </View>
-            ))
+              );
+            })
           )}
         </View>
 
-        {/* ====== ADRESSE & LIVRAISON ====== */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>📍 Livraison</Text>
 
@@ -303,7 +316,6 @@ export default function CommandeDetailScreen({ navigation, route }: any) {
           )}
         </View>
 
-        {/* ====== RÉCAPITULATIF ====== */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>💰 Récapitulatif</Text>
 
@@ -331,9 +343,7 @@ export default function CommandeDetailScreen({ navigation, route }: any) {
           </View>
         </View>
 
-        {/* ====== ACTIONS ====== */}
         <View style={styles.actionsContainer}>
-          {/* Bouton Suivre (visible si non livré) */}
           {commande.status !== 'livré' && commande.status !== 'annulé' && (
             <TouchableOpacity style={styles.suivreBtn} onPress={handleSuivre}>
               <Text style={styles.suivreBtnText}>
@@ -342,7 +352,6 @@ export default function CommandeDetailScreen({ navigation, route }: any) {
             </TouchableOpacity>
           )}
 
-          {/* Bouton Contacter le support */}
           <TouchableOpacity
             style={styles.supportBtn}
             onPress={handleRecontacter}
@@ -375,7 +384,6 @@ const styles = StyleSheet.create({
   scrollView: { flex: 1 },
   scrollContent: { padding: 15 },
 
-  // ====== STATUT ======
   statusCard: {
     borderRadius: 15, padding: 20, alignItems: 'center', marginBottom: 15,
   },
@@ -383,7 +391,6 @@ const styles = StyleSheet.create({
   statusLabel: { fontSize: 20, fontWeight: 'bold', marginBottom: 5 },
   statusDate: { fontSize: 12, color: '#666', textAlign: 'center' },
 
-  // ====== SECTIONS ======
   section: {
     backgroundColor: 'white', borderRadius: 15, padding: 15, marginBottom: 15,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
@@ -391,7 +398,6 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 12 },
 
-  // ====== ITEMS ======
   itemRow: {
     flexDirection: 'row', justifyContent: 'space-between',
     alignItems: 'center', paddingVertical: 10,
@@ -399,14 +405,12 @@ const styles = StyleSheet.create({
   },
   itemLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   itemQty: {
-    fontSize: 13, fontWeight: 'bold', color: '#FF8C42',
-    marginRight: 10, minWidth: 30,
+    fontSize: 12, color: '#666', marginTop: 2,
   },
-  itemName: { fontSize: 14, color: '#333', flex: 1 },
+  itemName: { fontSize: 14, color: '#333', fontWeight: '500' },
   itemPrice: { fontSize: 14, fontWeight: '600', color: '#2E7D32', marginLeft: 10 },
   emptyItemsText: { textAlign: 'center', color: '#999', paddingVertical: 15 },
 
-  // ====== INFO ROWS ======
   infoRow: {
     flexDirection: 'row', justifyContent: 'space-between',
     paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F5F5F5',
@@ -418,7 +422,6 @@ const styles = StyleSheet.create({
   },
   infoValueLink: { color: '#2196F3', textDecorationLine: 'underline' },
 
-  // ====== TOTAUX ======
   totalRow: {
     flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5,
   },
@@ -428,7 +431,6 @@ const styles = StyleSheet.create({
   grandTotalLabel: { fontSize: 18, fontWeight: 'bold', color: '#333' },
   grandTotalValue: { fontSize: 20, fontWeight: 'bold', color: '#2E7D32' },
 
-  // ====== ACTIONS ======
   actionsContainer: { marginTop: 5 },
   suivreBtn: {
     backgroundColor: '#2E7D32', padding: 15, borderRadius: 12,
