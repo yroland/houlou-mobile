@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   View, Text, StyleSheet, ScrollView, TextInput, 
-  TouchableOpacity, Image, RefreshControl, Dimensions
+  TouchableOpacity, Image, RefreshControl, Dimensions,
+  BackHandler, ToastAndroid, Platform, Alert // ✅ Alert ajouté ici
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -87,6 +88,40 @@ export default function HomeScreen({ navigation }: Props) {
       setPartenaires(actifs);
     };
     loadPartenaires();
+  }, []);
+
+  // ✅ GESTION DU BOUTON RETOUR (Double tap pour quitter)
+  useEffect(() => {
+    let backPressed = false;
+
+    const backAction = () => {
+      if (backPressed) {
+        BackHandler.exitApp(); // Quitte l'appli
+        return true;
+      }
+
+      backPressed = true;
+      
+      if (Platform.OS === 'android') {
+        ToastAndroid.show("Appuyez à nouveau pour quitter l'application", ToastAndroid.SHORT);
+      } else {
+        // Pour iOS (même si le bouton retour physique n'existe pas, c'est une sécurité)
+        Alert.alert("Quitter", "Appuyez à nouveau pour quitter l'application");
+      }
+
+      setTimeout(() => {
+        backPressed = false;
+      }, 2000); // Le délai de 2 secondes pour appuyer à nouveau
+
+      return true; // Empêche l'action par défaut (revenir en arrière)
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      backAction
+    );
+
+    return () => backHandler.remove();
   }, []);
 
   const onRefresh = useCallback(async () => {
