@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, Alert, Linking,
+  ActivityIndicator, Alert, Linking, Image // ✅ Image importée
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -111,7 +111,6 @@ export default function CoursierCourseDetailScreen({ navigation, route }: any) {
               const success = await acceptCourse(courseId);
               if (success) {
                 showToast('Course acceptée !', 'success');
-                // ✅ On remplace l'écran par le mode NORMAL
                 navigation.replace('CoursierCourseDetail', { courseId });
               } else {
                 showToast('Impossible d\'accepter', 'error');
@@ -256,24 +255,40 @@ export default function CoursierCourseDetailScreen({ navigation, route }: any) {
               Aucun article dans cette commande
             </Text>
           ) : (
-            items.map((item, index) => (
-              <View key={item.id || index} style={styles.itemRow}>
-                <View style={styles.itemNumber}>
-                  <Text style={styles.itemNumberText}>{index + 1}</Text>
+            items.map((item, index) => {
+              const isUrl = item.produits?.image?.startsWith('http'); // ✅ Vérification URL/Emoji
+
+              return (
+                <View key={item.id || index} style={styles.itemRow}>
+                  <View style={styles.itemNumber}>
+                    <Text style={styles.itemNumberText}>{index + 1}</Text>
+                  </View>
+                  <View style={styles.itemInfo}>
+                    <Text style={styles.itemName}>
+                      {item.produits?.nom || 'Produit'}
+                    </Text>
+                    <Text style={styles.itemQty}>
+                      Quantité : {item.quantite || 1}
+                    </Text>
+                  </View>
+                  
+                  {/* ✅ CORRECTION IMAGE/EMOJI */}
+                  <View style={styles.itemImageContainer}>
+                    {isUrl ? (
+                      <Image 
+                        source={{ uri: item.produits.image }} 
+                        style={{ width: '100%', height: '100%', borderRadius: 20 }} 
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <Text style={styles.itemIcon}>
+                        {item.produits?.image || '📦'}
+                      </Text>
+                    )}
+                  </View>
                 </View>
-                <View style={styles.itemInfo}>
-                  <Text style={styles.itemName}>
-                    {item.produits?.nom || 'Produit'}
-                  </Text>
-                  <Text style={styles.itemQty}>
-                    Quantité : {item.quantite || 1}
-                  </Text>
-                </View>
-                <Text style={styles.itemIcon}>
-                  {item.produits?.image || '📦'}
-                </Text>
-              </View>
-            ))
+              );
+            })
           )}
         </View>
 
@@ -345,17 +360,10 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 20, fontWeight: 'bold', color: '#333' },
   scrollContent: { padding: 15 },
   previewBanner: {
-    backgroundColor: '#E3F2FD',
-    paddingVertical: 12, paddingHorizontal: 15,
-    borderRadius: 12,
-    marginBottom: 15,
-    borderLeftWidth: 4,
-    borderLeftColor: '#2196F3',
+    backgroundColor: '#E3F2FD', paddingVertical: 12, paddingHorizontal: 15,
+    borderRadius: 12, marginBottom: 15, borderLeftWidth: 4, borderLeftColor: '#2196F3',
   },
-  previewBannerText: {
-    fontSize: 13, color: '#0D47A1',
-    fontWeight: '600', textAlign: 'center',
-  },
+  previewBannerText: { fontSize: 13, color: '#0D47A1', fontWeight: '600', textAlign: 'center' },
   section: {
     backgroundColor: 'white', borderRadius: 15, padding: 15, marginBottom: 12,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
@@ -392,12 +400,19 @@ const styles = StyleSheet.create({
   itemInfo: { flex: 1 },
   itemName: { fontSize: 14, fontWeight: '600', color: '#333' },
   itemQty: { fontSize: 12, color: '#666', marginTop: 3 },
-  itemIcon: { fontSize: 26 },
-  addressText: { fontSize: 14, color: '#333', lineHeight: 20, fontWeight: '500' },
-  instructionText: {
-    fontSize: 13, color: '#E65100',
-    lineHeight: 19, fontStyle: 'italic',
+  
+  // ✅ Nouveau style pour l'image de l'article
+  itemImageContainer: {
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: '#F9F6F0',
+    justifyContent: 'center', alignItems: 'center',
+    marginLeft: 10,
+    overflow: 'hidden', // Pour que l'image respecte le border radius
   },
+  itemIcon: { fontSize: 26 },
+  
+  addressText: { fontSize: 14, color: '#333', lineHeight: 20, fontWeight: '500' },
+  instructionText: { fontSize: 13, color: '#E65100', lineHeight: 19, fontStyle: 'italic' },
   actionsContainer: { marginTop: 10, marginBottom: 20 },
   actionBtn: {
     padding: 16, borderRadius: 14,
@@ -406,14 +421,12 @@ const styles = StyleSheet.create({
   },
   actionBtnSuccess: {
     backgroundColor: '#2E7D32',
-    shadowColor: '#2E7D32',
-    shadowOffset: { width: 0, height: 4 },
+    shadowColor: '#2E7D32', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3, shadowRadius: 6, elevation: 4,
   },
   actionBtnAccept: {
     backgroundColor: '#2196F3',
-    shadowColor: '#2196F3',
-    shadowOffset: { width: 0, height: 4 },
+    shadowColor: '#2196F3', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3, shadowRadius: 6, elevation: 4,
   },
   actionBtnText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
