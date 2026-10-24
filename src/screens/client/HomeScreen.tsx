@@ -4,6 +4,7 @@ import {
   TouchableOpacity, Image, RefreshControl, Dimensions,
   BackHandler, ToastAndroid, Platform, Alert // ✅ Alert ajouté ici
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCart } from '../../context/CartContext';
@@ -123,6 +124,43 @@ export default function HomeScreen({ navigation }: Props) {
 
     return () => backHandler.remove();
   }, []);
+
+    // ✅ GESTION DU BOUTON RETOUR (Seulement quand on est sur le HomeScreen)
+  useFocusEffect(
+    useCallback(() => {
+      let backPressed = false;
+
+      const backAction = () => {
+        if (backPressed) {
+          BackHandler.exitApp(); // Quitte l'appli
+          return true;
+        }
+
+        backPressed = true;
+        
+        if (Platform.OS === 'android') {
+          ToastAndroid.show("Appuyez à nouveau pour quitter l'application", ToastAndroid.SHORT);
+        } else {
+          Alert.alert("Quitter", "Appuyez à nouveau pour quitter l'application");
+        }
+
+        setTimeout(() => {
+          backPressed = false;
+        }, 2000); // Le délai de 2 secondes
+
+        return true; // Empêche l'action par défaut (revenir en arrière)
+      };
+
+      const backHandler = BackHandler.addEventListener(
+        'hardwareBackPress',
+        backAction
+      );
+
+      // ✅ Quand on quitte l'écran (ex: on va sur ProductDetail), on désactive l'écouteur
+      // pour que le bouton retour marche normalement.
+      return () => backHandler.remove();
+    }, [])
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
