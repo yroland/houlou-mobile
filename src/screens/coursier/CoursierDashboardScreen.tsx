@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, RefreshControl,
+  BackHandler, ToastAndroid, Platform, Alert // ✅ Ajout des imports pour le bouton retour
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect } from '@react-navigation/native'; // ✅ Import useFocusEffect
 import { useCoursier } from '../../context/CoursierContext';
 import { useToast } from '../../components/Toast';
 import AnimatedPressable from '../../components/AnimatedPressable';
@@ -18,6 +20,41 @@ export default function CoursierDashboardScreen({ navigation }: any) {
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
+
+  // ✅ GESTION DU BOUTON RETOUR (Seulement quand on est sur le Dashboard)
+  useFocusEffect(
+    useCallback(() => {
+      let backPressed = false;
+
+      const backAction = () => {
+        if (backPressed) {
+          BackHandler.exitApp(); // Quitte l'appli
+          return true;
+        }
+
+        backPressed = true;
+        
+        if (Platform.OS === 'android') {
+          ToastAndroid.show("Appuyez à nouveau pour quitter l'application", ToastAndroid.SHORT);
+        } else {
+          Alert.alert("Quitter", "Appuyez à nouveau pour quitter l'application");
+        }
+
+        setTimeout(() => {
+          backPressed = false;
+        }, 2000);
+
+        return true;
+      };
+
+      const backHandler = BackHandler.addEventListener(
+        'hardwareBackPress',
+        backAction
+      );
+
+      return () => backHandler.remove();
+    }, [])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);

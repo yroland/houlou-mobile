@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import { useCoursier } from '../../context/CoursierContext';
+import { useAuth } from '../../context/AuthContext'; 
 import { useToast } from '../../components/Toast';
 import { supabaseFetch } from '../../context/SupabaseContext';
 import AnimatedPressable from '../../components/AnimatedPressable';
@@ -14,6 +15,7 @@ import { lightHaptic } from '../../utils/haptics';
 
 export default function CoursierProfileScreen({ navigation }: any) {
   const { coursier, reloadCoursier } = useCoursier();
+  const { signOut } = useAuth(); 
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
 
@@ -24,6 +26,34 @@ export default function CoursierProfileScreen({ navigation }: any) {
   const [quartier, setQuartier] = useState(coursier?.quartier || '');
   const [zonePreferee, setZonePreferee] = useState(coursier?.zone_preferee || '');
   const [photo, setPhoto] = useState(coursier?.photo || null);
+
+  // ============ DÉCONNEXION ============
+  const handleLogout = () => {
+    lightHaptic();
+    Alert.alert(
+      'Déconnexion',
+      'Voulez-vous vraiment vous déconnecter ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Se déconnecter',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await signOut();
+              // ✅ On force la navigation vers Login, le RootNavigator gère le reste
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Login' }],
+              });
+            } catch (error) {
+              showToast('Erreur lors de la déconnexion', 'error');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   // ============ PICK IMAGE ============
   const pickImage = async () => {
@@ -116,7 +146,7 @@ export default function CoursierProfileScreen({ navigation }: any) {
 
       <ScrollView
         style={styles.scrollContent}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 20 }}
+        contentContainerStyle={{ paddingBottom: 20 }}
         showsVerticalScrollIndicator={false}
       >
         {/* PHOTO */}
@@ -250,6 +280,23 @@ export default function CoursierProfileScreen({ navigation }: any) {
           </AnimatedPressable>
         )}
       </ScrollView>
+
+      {/* ✅ BOUTON DÉCONNEXION FIXE EN BAS */}
+      <View style={{ 
+        paddingHorizontal: 15, 
+        paddingTop: 10,
+        paddingBottom: Math.max(insets.bottom, 15),
+        backgroundColor: '#F9F6F0',
+        borderTopWidth: 1,
+        borderTopColor: '#E0E0E0'
+      }}>
+        <TouchableOpacity
+          style={styles.logoutBtn}
+          onPress={handleLogout}
+        >
+          <Text style={styles.logoutBtnText}>🚪 Se déconnecter</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -321,4 +368,18 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3, shadowRadius: 6, elevation: 4,
   },
   saveBtnText: { color: 'white', fontSize: 15, fontWeight: 'bold' },
+
+  logoutBtn: {
+    backgroundColor: 'white',
+    borderWidth: 1,
+    borderColor: '#f44336',
+    padding: 15,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  logoutBtnText: {
+    color: '#f44336',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
 });

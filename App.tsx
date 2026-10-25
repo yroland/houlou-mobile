@@ -13,7 +13,7 @@ import { LivreurProvider } from './src/context/LivreurContext';
 import { CoursierProvider } from './src/context/CoursierContext';
 import { SupabaseProvider } from './src/context/SupabaseContext';
 import { UserProvider } from './src/context/UserContext';
-import { AuthProvider } from './src/context/AuthContext';
+import { AuthProvider, useAuth } from './src/context/AuthContext'; // ✅ Import useAuth
 import { NotificationsProvider } from './src/context/NotificationsContext';
 
 // Drawer custom
@@ -47,7 +47,7 @@ import PanierDetailScreen from './src/screens/client/PanierDetailScreen';
 import PartenaireDetailScreen from './src/screens/client/PartenaireDetailScreen';
 import PromoDetailScreen from './src/screens/client/PromoDetailScreen';
 import ProductListScreen from './src/screens/client/ProductListScreen';
-import PartenairesScreen from './src/screens/client/PartenairesScreen';  // ✅ AJOUT
+import PartenairesScreen from './src/screens/client/PartenairesScreen'; 
 
 // Écrans Livreur
 import LivreurDashboardScreen from './src/screens/livreur/LivreurDashboardScreen';
@@ -112,6 +112,40 @@ function MainDrawer() {
   );
 }
 
+// ============ NAVIGATEUR RACINE (Gère la redirection auto) ============
+function RootNavigator() {
+  const { user } = useAuth(); // ✅ On écoute l'état de connexion
+
+  return (
+    <Stack.Navigator
+      screenOptions={{ headerShown: false }}
+      initialRouteName="Welcome"
+    >
+      {/* Écrans Auth - Toujours disponibles */}
+      <Stack.Screen name="Welcome" component={WelcomeScreen} />
+      <Stack.Screen name="Login" component={LoginScreen} />
+      <Stack.Screen name="Register" component={RegisterScreen} />
+
+      {/* App principale avec Drawer */}
+      <Stack.Screen name="MainDrawer" component={MainDrawer} />
+
+      {/* Écrans Livreur */}
+      <Stack.Screen name="LivreurDashboard" component={LivreurDashboardScreen} />
+      <Stack.Screen name="LivreurOrders" component={LivreurOrdersScreen} />
+      <Stack.Screen name="LivreurTracking" component={LivreurTrackingScreen} />
+      <Stack.Screen name="LivreurHistory" component={LivreurHistoryScreen} />
+      <Stack.Screen name="LivreurProfile" component={LivreurProfileScreen} />
+
+      {/* Écrans Coursier */}
+      <Stack.Screen name="CoursierDashboard" component={CoursierDashboardScreen} />
+      <Stack.Screen name="CoursierCourses" component={CoursierCoursesScreen} />
+      <Stack.Screen name="CoursierCourseDetail" component={CoursierCourseDetailScreen} />
+      <Stack.Screen name="CoursierHistory" component={CoursierHistoryScreen} />
+      <Stack.Screen name="CoursierProfile" component={CoursierProfileScreen} />
+    </Stack.Navigator>
+  );
+}
+
 // ============ APP PRINCIPAL ============
 export default function App() {
   return (
@@ -126,32 +160,7 @@ export default function App() {
                     <LivreurProvider>
                       <CoursierProvider>
                         <NavigationContainer>
-                          <Stack.Navigator
-                            screenOptions={{ headerShown: false }}
-                            initialRouteName="Welcome"
-                          >
-                            {/* Écrans Auth */}
-                            <Stack.Screen name="Welcome" component={WelcomeScreen} />
-                            <Stack.Screen name="Login" component={LoginScreen} />
-                            <Stack.Screen name="Register" component={RegisterScreen} />
-
-                            {/* App principale avec Drawer */}
-                            <Stack.Screen name="MainDrawer" component={MainDrawer} />
-
-                            {/* Écrans Livreur */}
-                            <Stack.Screen name="LivreurDashboard" component={LivreurDashboardScreen} />
-                            <Stack.Screen name="LivreurOrders" component={LivreurOrdersScreen} />
-                            <Stack.Screen name="LivreurTracking" component={LivreurTrackingScreen} />
-                            <Stack.Screen name="LivreurHistory" component={LivreurHistoryScreen} />
-                            <Stack.Screen name="LivreurProfile" component={LivreurProfileScreen} />
-
-                            {/* Écrans Coursier */}
-                            <Stack.Screen name="CoursierDashboard" component={CoursierDashboardScreen} />
-                            <Stack.Screen name="CoursierCourses" component={CoursierCoursesScreen} />
-                            <Stack.Screen name="CoursierCourseDetail" component={CoursierCourseDetailScreen} />
-                            <Stack.Screen name="CoursierHistory" component={CoursierHistoryScreen} />
-                            <Stack.Screen name="CoursierProfile" component={CoursierProfileScreen} />
-                          </Stack.Navigator>
+                          <RootNavigator /> {/* ✅ Composant séparé */}
                         </NavigationContainer>
                       </CoursierProvider>
                     </LivreurProvider>
