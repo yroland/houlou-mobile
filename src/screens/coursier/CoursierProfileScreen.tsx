@@ -41,11 +41,7 @@ export default function CoursierProfileScreen({ navigation }: any) {
           onPress: async () => {
             try {
               await signOut();
-              // ✅ On force la navigation vers Login, le RootNavigator gère le reste
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Login' }],
-              });
+              // Le RootNavigator gère la redirection automatiquement
             } catch (error) {
               showToast('Erreur lors de la déconnexion', 'error');
             }
@@ -146,7 +142,8 @@ export default function CoursierProfileScreen({ navigation }: any) {
 
       <ScrollView
         style={styles.scrollContent}
-        contentContainerStyle={{ paddingBottom: 20 }}
+        // ✅ On ajoute un paddingBottom pour ne pas que le contenu soit caché par le bouton absolu
+        contentContainerStyle={{ paddingBottom: 100 }} 
         showsVerticalScrollIndicator={false}
       >
         {/* PHOTO */}
@@ -281,15 +278,11 @@ export default function CoursierProfileScreen({ navigation }: any) {
         )}
       </ScrollView>
 
-      {/* ✅ BOUTON DÉCONNEXION FIXE EN BAS */}
-      <View style={{ 
-        paddingHorizontal: 15, 
-        paddingTop: 10,
-        paddingBottom: Math.max(insets.bottom, 15),
-        backgroundColor: '#F9F6F0',
-        borderTopWidth: 1,
-        borderTopColor: '#E0E0E0'
-      }}>
+      {/* ✅ BOUTON DÉCONNEXION - FIXÉ EN ABSOLU COMME LA BOTTOM NAV */}
+      <View style={[
+        styles.bottomBar, 
+        { paddingBottom: Math.max(insets.bottom, 15) } // ✅ Respecte la SafeArea
+      ]}>
         <TouchableOpacity
           style={styles.logoutBtn}
           onPress={handleLogout}
@@ -312,7 +305,7 @@ const styles = StyleSheet.create({
   backButton: { fontSize: 28, color: 'white', fontWeight: '500', width: 40 },
   titre: { fontSize: 18, fontWeight: 'bold', color: 'white', flex: 1, textAlign: 'center' },
   editBtnText: { color: 'white', fontSize: 14, fontWeight: 'bold' },
-  scrollContent: { padding: 15 },
+  scrollContent: { flex: 1, padding: 15 },
 
   photoSection: { alignItems: 'center', marginBottom: 20 },
   photoContainer: { position: 'relative' },
@@ -369,6 +362,18 @@ const styles = StyleSheet.create({
   },
   saveBtnText: { color: 'white', fontSize: 15, fontWeight: 'bold' },
 
+  // ✅ LE SECRET EST ICI : POSITION ABSOLUE
+  bottomBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 15,
+    paddingTop: 15,
+    backgroundColor: '#F9F6F0', // Même couleur que le fond pour ne pas voir de coupure
+    borderTopWidth: 1,
+    borderTopColor: '#E0E0E0',
+  },
   logoutBtn: {
     backgroundColor: 'white',
     borderWidth: 1,
