@@ -16,7 +16,7 @@ type Props = {
 };
 
 export default function CommandeConfirmeeScreen({ navigation, route }: Props) {
-  const { adresse, telephone, total, instructions, modePaiement } = route.params;
+const { adresse, telephone, total, instructions, modePaiement, codeLivraison, latitude, longitude } = route.params;
   const { items, clearCart } = useCart();
   const { createCommandeWithItems, getNextSequence } = useSupabase(); 
   const { user: authUser } = useAuth();
@@ -33,16 +33,18 @@ export default function CommandeConfirmeeScreen({ navigation, route }: Props) {
     saveCommande();
   }, []);
 
-  const saveCommande = async () => {
+      const saveCommande = async () => {
     try {
       console.log("📦 Sauvegarde de la commande dans Supabase...");
 
-      const sequence = await getNextSequence();
-      console.log('🔢 Prochaine séquence:', sequence);
+      // 1. On vérifie que le panier n'est pas vide
+      if (!itemsSnapshot || itemsSnapshot.length === 0) {
+        throw new Error("Le panier est vide.");
+      }
 
+      const sequence = await getNextSequence();
       const nomClient = user?.nom || authUser?.nom || 'Client';
       const reference = generateCommandeReference(nomClient, sequence);
-      console.log('📋 Référence générée:', reference);
 
       const commande = {
         user_id: userId,
@@ -53,17 +55,31 @@ export default function CommandeConfirmeeScreen({ navigation, route }: Props) {
         instructions: instructions || '',
         mode_paiement: modePaiement || 'Livraison',
         reference: reference,
+        code_livraison: codeLivraison,
+        // ✅ On enregistre la position GPS du client en BDD !
+        latitude: latitude,
+        longitude: longitude,
       };
-
-      const result = await createCommandeWithItems(commande, items);
+      
+      const result = await createCommandeWithItems(commande, itemsSnapshot);
       setCommandeId(result.id);
       setCommandeReference(reference);
       console.log("✅ Commande sauvegardée avec ID:", result.id, "Réf:", reference);
 
       clearCart();
-    } catch (error) {
+    } catch (error: any) {
       console.error("❌ Erreur sauvegarde:", error);
-      Alert.alert('Erreur', 'Impossible d\'enregistrer la commande');
+      
+      // ✅ Gestion propre du bug HTTP 409 (Clé étrangère)
+      if (error.message?.includes('foreign key constraint') || error.message?.includes('409')) {
+        Alert.alert(
+          'Produit indisponible', 
+          'Un ou plusieurs produits de votre panier ne sont plus disponibles dans notre catalogue. Veuillez vider votre panier et recommencer.',
+          [{ text: 'Retour au panier', onPress: () => navigation.navigate('Cart') }]
+        );
+      } else {
+        Alert.alert('Erreur', 'Impossible d\'enregistrer la commande. Veuillez réessayer.');
+      }
     } finally {
       setIsSaving(false);
     }
@@ -101,6 +117,19 @@ export default function CommandeConfirmeeScreen({ navigation, route }: Props) {
             Un livreur sera chez vous dans les plus brefs délais.
           </Text>
         </View>
+
+                {/* ✅ ENCART CODE DE LIVRAISON */}
+        {codeLivraison && (
+          <View style={styles.pinContainer}>
+            <Text style={styles.pinTitle}>🔐 Votre code de livraison</Text>
+            <Text style={styles.pinSubtitle}>
+              Transmettez ce code à votre livreur uniquement lorsque vous aurez reçu votre commande.
+            </Text>
+            <View style={styles.pinCodeBox}>
+              <Text style={styles.pinCodeText}>{codeLivraison}</Text>
+            </View>
+          </View>
+        )}
 
         <View style={styles.recapContainer}>
           <Text style={styles.recapTitle}>📋 Récapitulatif</Text>
@@ -230,4 +259,19 @@ const styles = StyleSheet.create({
   primaryButtonText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
   secondaryButton: { backgroundColor: 'white', padding: 15, borderRadius: 12, alignItems: 'center', borderWidth: 2, borderColor: '#FF8C42' },
   secondaryButtonText: { color: '#FF8C42', fontSize: 16, fontWeight: 'bold' },
+
+    // ✅ Styles pour l'encart Code PIN
+  pinContainer: {
+    backgroundColor: '#FFF3E0', borderRadius: 15, padding: 20, 
+    marginBottom: 20, alignItems: 'center', width: '100%',
+    borderWidth: 2, borderColor: '#FF8C42', borderStyle: 'dashed',
+  },
+  pinTitle: { fontSize: 18, fontWeight: 'bold', color: '#E65100', marginBottom: 5 },
+  pinSubtitle: { fontSize: 13, color: '#BF360C', textAlign: 'center', marginBottom: 15 },
+  pinCodeBox: { 
+    backgroundColor: 'white', paddingHorizontal: 30, paddingVertical: 10, 
+    borderRadius: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, 
+    shadowOpacity: 0.1, shadowRadius: 3, elevation: 2 
+  },
+  pinCodeText: { fontSize: 36, fontWeight: 'bold', color: '#FF8C42', letterSpacing: 10 },
 });

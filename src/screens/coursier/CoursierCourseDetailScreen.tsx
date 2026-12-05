@@ -63,11 +63,18 @@ export default function CoursierCourseDetailScreen({ navigation, route }: any) {
       return;
     }
 
-    const articlesTexte = items
+        const articlesTexte = items
       .map((item) => {
         const nom = item.produits?.nom || 'Produit';
         const qte = item.quantite || 1;
-        return `${qte} ${nom}`;
+        // On récupère le prix du produit (qui est dans item.produits.prix)
+        const prix = item.produits?.prix || '0';
+        // On nettoie le prix pour ne garder que le nombre (ex: "800 FCFA" -> "800")
+        const prixNombre = parseInt(prix.replace(/[^0-9]/g, ''), 10) || 0;
+        
+        // On formate la phrase : "2 Tomates fraîches, 1600 francs"
+        const totalPourCetArticle = prixNombre * qte;
+        return `${qte} ${nom}, ${totalPourCetArticle} francs`;
       })
       .join('. ');
 

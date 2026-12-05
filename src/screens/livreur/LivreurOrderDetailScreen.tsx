@@ -1,91 +1,90 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, Alert, RefreshControl,
+  ActivityIndicator, Alert, Linking, Image 
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useLivreur } from '../../context/LivreurContext';
 import { useToast } from '../../components/Toast';
+import { supabaseFetch } from '../../context/SupabaseContext';
 import AnimatedPressable from '../../components/AnimatedPressable';
 import { lightHaptic } from '../../utils/haptics';
 
-export default function LivreurOrdersScreen({ navigation }: any) {
-  const { livreur, availableOrders, acceptOrder, reloadLivreur } = useLivreur();
+export default function LivreurOrderDetailScreen({ navigation, route }: any) {
+  const { orderId, previewMode = false } = route.params || {};
+  const { acceptOrder, reloadLivreur } = useLivreur();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadingOrderId, setLoadingOrderId] = useState<number | null>(null);
 
-  // ============ REFRESH ============
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await reloadLivreur();
-    setRefreshing(false);
-  };
+  const [order, setOrder] = useState<any>(null);
+  const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
 
-  // ✅ Ouvre le détail en mode PREVIEW
-  const handleViewDetail = (order: any) => {
-    lightHaptic();
-    navigation.navigate('LivreurOrderDetail', {
-      orderId: order.id,
-      previewMode: true,
-    });
-  };
+  // ============ CHARGEMENT ============
+  useEffect(() => {
+    const load = async () => {
+      try {
+        setLoading(true);
+        console.log('🔍 Chargement commande ID:', orderId, 'Mode:', previewMode ? 'PREVIEW' : 'NORMAL');
 
-  // ============ ACCEPTER UNE COURSE ============
-  const handleAccept = async (order: any) => {
-    lightHaptic();
+        const data = await supabaseFetch(
+          `commandes?select=*&id=eq.${orderId}`
+        );
 
-    if (!livreur) return;
+        if (data && data.length > 0) {
+          setOrder(data[0]);
 
-    // Vérifier le solde
-    if (livreur.solde < livreur.solde_minimum) {
-      Alert.alert(
-        '⚠️ Solde insuffisant',
-        `Votre solde actuel est de ${livreur.solde} FCFA.\n\nMinimum requis : ${livreur.solde_minimum} FCFA.\n\nRechargez votre compte pour accepter cette course.`,
-        [
-          { text: 'Annuler', style: 'cancel' },
-          {
-            text: '💰 Recharger',
-            onPress: () => navigation.navigate('LivreurDashboard'),
-          },
-        ]
-      );
+          const itemsData = await supabaseFetch(
+            `items_commande?select=*,produits(nom,image,prix)&commande_id=eq.${orderId}`
+          );
+          setItems(itemsData || []);
+        }
+      } catch (err: any) {
+        console.error('❌ Erreur chargement:', err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, [orderId]);
+
+  // ============ APPEL CLIENT ============
+  const handleCallClient = () => {
+    if (!order?.telephone) {
+      showToast('Numéro indisponible', 'error');
       return;
     }
+    lightHaptic();
+    Linking.openURL(`tel:${order.telephone}`);
+  };
 
-    // Calcul commission
-    const commission = Math.round((order.reward * livreur.taux_commission) / 100);
-    const nouveauSolde = livreur.solde - commission;
-
+  // ============ ACCEPTER LA COURSE (Mode PREVIEW) ============
+  const handleAccept = () => {
+    lightHaptic();
     Alert.alert(
       '🛒 Récupérer la course ?',
-      `📍 ${order.adresse}\n\n` +
-      `💰 Frais : ${order.reward?.toLocaleString()} FCFA\n` +
-      `💸 Commission (${livreur.taux_commission}%) : ${commission.toLocaleString()} FCFA\n` +
-      `💳 Nouveau solde : ${nouveauSolde.toLocaleString()} FCFA` +
-      (order.coursier_nom
-        ? `\n\n🏃 Préparée par : ${order.coursier_nom}\n📞 ${order.coursier_telephone || '—'}`
-        : ''),
+      `📍 ${order.adresse}\n\nVous devrez livrer ce colis au client.`,
       [
         { text: 'Annuler', style: 'cancel' },
         {
-          text: '🛒 Récupérer',
+          text: '✅ Récupérer',
           onPress: async () => {
-            setLoadingOrderId(order.id);
-            const success = await acceptOrder(order.id);
-            setLoadingOrderId(null);
-
-            if (success) {
-              showToast(
-                `Course récupérée ! -${commission} FCFA de commission`,
-                'success'
-              );
-              // ✅ REDIRECT AUTO vers le tracking
-              navigation.replace('LivreurTracking', { orderId: order.id });
-            } else {
-              showToast('Impossible de récupérer la course', 'error');
+            setUpdating(true);
+            try {
+              const success = await acceptOrder(orderId);
+              if (success) {
+                showToast('Course récupérée !', 'success');
+                // On recharge l'écran en mode normal
+                navigation.replace('LivreurOrderDetail', { orderId });
+              } else {
+                showToast('Impossible de récupérer', 'error');
+              }
+            } catch (err: any) {
+              showToast('Erreur', 'error');
+            } finally {
+              setUpdating(false);
             }
           },
         },
@@ -93,185 +92,221 @@ export default function LivreurOrdersScreen({ navigation }: any) {
     );
   };
 
-  // ============ RENDU ============
+  // ============ DÉMARRER LA COURSE (Mode NORMAL) ============
+  const handleStartDelivery = () => {
+    lightHaptic();
+    Alert.alert(
+      '🚀 Démarrer la livraison ?',
+      'Confirmez que vous avez bien récupéré le colis chez le coursier et que vous partez vers le client.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: '🚀 Démarrer',
+          onPress: async () => {
+            setUpdating(true);
+            try {
+              // Mise à jour du statut dans Supabase
+              await supabaseFetch(`commandes?id=eq.${orderId}`, {
+                method: 'PATCH',
+                headers: { 'Prefer': 'return=minimal' },
+                body: JSON.stringify({ status: 'en_livraison' }),
+              });
+              
+              await reloadLivreur();
+              showToast('🚀 Livraison démarrée !', 'success');
+              
+              // Redirection vers l'écran de tracking GPS
+              navigation.replace('LivreurTracking', { orderId });
+            } catch (err: any) {
+              console.error('❌ Erreur démarrage:', err.message);
+              showToast('Erreur lors du démarrage', 'error');
+            } finally {
+              setUpdating(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  // ============ LOADING ============
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+          <TouchableOpacity onPress={() => navigation.goBack()}>
+            <Text style={styles.backButton}>←</Text>
+          </TouchableOpacity>
+          <Text style={styles.titre}>Détails</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#2E7D32" />
+          <Text style={styles.loadingText}>Chargement de la course...</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (!order) {
+    return (
+      <View style={styles.container}>
+        <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+          <TouchableOpacity onPress={() => navigation.goBack()}>
+            <Text style={styles.backButton}>←</Text>
+          </TouchableOpacity>
+          <Text style={styles.titre}>Détails</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyEmoji}>⚠️</Text>
+          <Text style={styles.emptyTitle}>Course introuvable</Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
 
       {/* HEADER */}
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <TouchableOpacity onPress={() => {
-          lightHaptic();
-          navigation.goBack();
-        }}>
+        <TouchableOpacity
+          onPress={() => {
+            lightHaptic();
+            navigation.goBack();
+          }}
+        >
           <Text style={styles.backButton}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.titre}>Courses à récupérer</Text>
-        <View style={styles.badgeHeader}>
-          <Text style={styles.badgeHeaderText}>{availableOrders.length}</Text>
-        </View>
+        <Text style={styles.titre}>
+          {previewMode ? 'Aperçu' : 'Course'} N°{order.reference || order.id}
+        </Text>
+        <View style={{ width: 40 }} />
       </View>
-
-      {/* SOLDE INFO BAR */}
-      {livreur && (
-        <View style={styles.soldeBar}>
-          <Text style={styles.soldeBarLabel}>💰 Mon solde</Text>
-          <Text style={[
-            styles.soldeBarValue,
-            livreur.solde < livreur.solde_minimum && styles.soldeBarValueDanger,
-          ]}>
-            {livreur.solde.toLocaleString()} FCFA
-          </Text>
-        </View>
-      )}
 
       <ScrollView
         style={styles.scrollContent}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 20 }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
+        contentContainerStyle={{
+          paddingBottom: Math.max(insets.bottom, 20) + 20,
+        }}
         showsVerticalScrollIndicator={false}
       >
-        {availableOrders.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyEmoji}>🔍</Text>
-            <Text style={styles.emptyTitle}>Aucune course prête</Text>
-            <Text style={styles.emptyText}>
-              {livreur?.is_online
-                ? 'Aucune course préparée pour le moment.\nLes coursiers sont en train de faire les courses.\nTirez vers le bas pour actualiser.'
-                : 'Passez en ligne pour voir les courses prêtes.'}
+        {/* ✅ Bandeau PREVIEW */}
+        {previewMode && (
+          <View style={styles.previewBanner}>
+            <Text style={styles.previewBannerText}>
+              👁️ Mode aperçu — Vérifiez les articles avant d'accepter
             </Text>
-            <AnimatedPressable
-              onPress={onRefresh}
-              style={styles.refreshBtn}
-            >
-              <Text style={styles.refreshBtnText}>🔄 Actualiser</Text>
-            </AnimatedPressable>
           </View>
-        ) : (
-          <>
-            <Text style={styles.subtitle}>
-              {availableOrders.length} course{availableOrders.length > 1 ? 's' : ''} prête{availableOrders.length > 1 ? 's' : ''} à récupérer
-            </Text>
+        )}
 
-            {availableOrders.map((order) => {
-              const commission = livreur
-                ? Math.round((order.reward || 0) * livreur.taux_commission / 100)
-                : 0;
-              const isProcessing = loadingOrderId === order.id;
+        {/* CLIENT */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>👤 Client</Text>
+          <AnimatedPressable onPress={handleCallClient} style={styles.callBtn}>
+            <Text style={styles.callBtnText}>
+              📞 Appeler {order.telephone}
+            </Text>
+          </AnimatedPressable>
+        </View>
+
+        {/* LISTE DES COURSES */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>🛒 Articles de la course</Text>
+          </View>
+
+          {items.length === 0 ? (
+            <Text style={styles.emptyItems}>
+              Aucun article dans cette commande
+            </Text>
+          ) : (
+            items.map((item, index) => {
+              const isUrl = item.produits?.image?.startsWith('http');
 
               return (
-                <View key={order.id} style={styles.orderCard}>
-                  {/* ✅ Zone cliquable pour voir le détail */}
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => handleViewDetail(order)}
-                  >
-                    {/* Header */}
-                    <View style={styles.orderHeader}>
-                      <Text style={styles.orderRef}>
-                        N° {order.reference || order.id}
-                      </Text>
-                      <View style={styles.rewardBadge}>
-                        <Text style={styles.rewardBadgeText}>
-                          💰 {order.reward?.toLocaleString()} F
-                        </Text>
-                      </View>
-                    </View>
-
-                    {/* Badge "Courses prêtes" */}
-                    <View style={styles.preteBadge}>
-                      <Text style={styles.preteBadgeText}>
-                        🛒 Courses prêtes à récupérer
-                      </Text>
-                    </View>
-
-                    {/* Infos coursier */}
-                    {order.coursier_nom && (
-                      <View style={styles.coursierInfo}>
-                        <Text style={styles.coursierInfoIcon}>🏃</Text>
-                        <Text style={styles.coursierInfoText} numberOfLines={1}>
-                          Préparée par {order.coursier_nom}
-                        </Text>
-                      </View>
-                    )}
-
-                    {/* Adresse */}
-                    <View style={styles.orderAddressRow}>
-                      <Text style={styles.orderAddressIcon}>📍</Text>
-                      <Text style={styles.orderAddress} numberOfLines={2}>
-                        {order.adresse}
-                      </Text>
-                    </View>
-
-                    {/* Détails */}
-                    <View style={styles.orderDetails}>
-                      {order.distance && (
-                        <View style={styles.orderDetailItem}>
-                          <Text style={styles.orderDetailIcon}>📏</Text>
-                          <Text style={styles.orderDetailText}>{order.distance}</Text>
-                        </View>
-                      )}
-                      <View style={styles.orderDetailItem}>
-                        <Text style={styles.orderDetailIcon}>🕐</Text>
-                        <Text style={styles.orderDetailText}>
-                          {new Date(order.created_at).toLocaleTimeString('fr-FR', {
-                            hour: '2-digit', minute: '2-digit'
-                          })}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {/* Instructions */}
-                    {order.instructions && (
-                      <View style={styles.instructionBox}>
-                        <Text style={styles.instructionText} numberOfLines={2}>
-                          📝 {order.instructions}
-                        </Text>
-                      </View>
-                    )}
-
-                    {/* Commission Info */}
-                    <View style={styles.commissionRow}>
-                      <Text style={styles.commissionLabel}>
-                        Commission ({livreur?.taux_commission || 15}%)
-                      </Text>
-                      <Text style={styles.commissionValue}>
-                        -{commission.toLocaleString()} F
-                      </Text>
-                    </View>
-
-                    {/* ✅ Hint visuel */}
-                    <View style={styles.viewDetailHint}>
-                      <Text style={styles.viewDetailHintText}>
-                        👁️ Appuyez pour voir les articles
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  {/* Bouton Récupérer */}
-                  <AnimatedPressable
-                    onPress={() => handleAccept(order)}
-                    style={[
-                      styles.acceptBtn,
-                      isProcessing && styles.acceptBtnLoading,
-                    ]}
-                    disabled={isProcessing}
-                  >
-                    {isProcessing ? (
-                      <ActivityIndicator color="white" size="small" />
+                <View key={item.id || index} style={styles.itemRow}>
+                  <View style={styles.itemNumber}>
+                    <Text style={styles.itemNumberText}>{index + 1}</Text>
+                  </View>
+                  <View style={styles.itemInfo}>
+                    <Text style={styles.itemName}>
+                      {item.produits?.nom || 'Produit'}
+                    </Text>
+                    <Text style={styles.itemQty}>
+                      Quantité : {item.quantite || 1}
+                    </Text>
+                  </View>
+                  
+                  <View style={styles.itemImageContainer}>
+                    {isUrl ? (
+                      <Image 
+                        source={{ uri: item.produits.image }} 
+                        style={{ width: '100%', height: '100%', borderRadius: 20 }} 
+                        resizeMode="cover"
+                      />
                     ) : (
-                      <Text style={styles.acceptBtnText}>
-                        🛒 Récupérer la course
+                      <Text style={styles.itemIcon}>
+                        {item.produits?.image || '📦'}
                       </Text>
                     )}
-                  </AnimatedPressable>
+                  </View>
                 </View>
               );
-            })}
-          </>
+            })
+          )}
+        </View>
+
+        {/* ADRESSE */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>📍 Adresse de livraison</Text>
+          <Text style={styles.addressText}>{order.adresse}</Text>
+        </View>
+
+        {/* INSTRUCTIONS */}
+        {order.instructions && order.instructions.trim() !== '' && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>📝 Instructions du client</Text>
+            <Text style={styles.instructionText}>{order.instructions}</Text>
+          </View>
         )}
+
+        {/* ACTIONS */}
+        <View style={styles.actionsContainer}>
+          {previewMode ? (
+            // Bouton si on est en mode aperçu (pas encore accepté)
+            <AnimatedPressable
+              onPress={handleAccept}
+              style={[styles.actionBtn, styles.actionBtnAccept]}
+              disabled={updating}
+            >
+              {updating ? (
+                <ActivityIndicator color="white" size="small" />
+              ) : (
+                <Text style={styles.actionBtnText}>
+                  🛒 Récupérer cette course
+                </Text>
+              )}
+            </AnimatedPressable>
+          ) : (
+            // Bouton si la course est déjà acceptée (mode normal)
+            <AnimatedPressable
+              onPress={handleStartDelivery}
+              style={[styles.actionBtn, styles.actionBtnSuccess]}
+              disabled={updating}
+            >
+              {updating ? (
+                <ActivityIndicator color="white" size="small" />
+              ) : (
+                <Text style={styles.actionBtnText}>
+                  🚀 Démarrer la course
+                </Text>
+              )}
+            </AnimatedPressable>
+          )}
+        </View>
       </ScrollView>
     </View>
   );
@@ -279,194 +314,81 @@ export default function LivreurOrdersScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9F6F0' },
-
-  // HEADER
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 15,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 20, paddingBottom: 15,
     backgroundColor: '#2E7D32',
-    borderBottomLeftRadius: 25,
-    borderBottomRightRadius: 25,
+    borderBottomLeftRadius: 25, borderBottomRightRadius: 25,
   },
   backButton: { fontSize: 28, color: 'white', fontWeight: '500', width: 40 },
   titre: { fontSize: 18, fontWeight: 'bold', color: 'white', flex: 1, textAlign: 'center' },
-  badgeHeader: {
-    backgroundColor: '#FF8C42', borderRadius: 20,
-    paddingHorizontal: 10, paddingVertical: 4,
-    minWidth: 40, alignItems: 'center',
-  },
-  badgeHeaderText: { color: 'white', fontSize: 14, fontWeight: 'bold' },
-
-  // SOLDE BAR
-  soldeBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: 'white',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
-  },
-  soldeBarLabel: { fontSize: 13, color: '#666', fontWeight: '600' },
-  soldeBarValue: { fontSize: 16, color: '#2E7D32', fontWeight: 'bold' },
-  soldeBarValueDanger: { color: '#C62828' },
-
-  scrollContent: { padding: 15 },
-
-  // EMPTY
-  emptyContainer: {
-    alignItems: 'center', padding: 40, marginTop: 40,
-  },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 15, fontSize: 15, color: '#666' },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 30 },
   emptyEmoji: { fontSize: 70, marginBottom: 20 },
-  emptyTitle: {
-    fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 10,
+  emptyTitle: { fontSize: 20, fontWeight: 'bold', color: '#333' },
+  scrollContent: { padding: 15 },
+  previewBanner: {
+    backgroundColor: '#E3F2FD', paddingVertical: 12, paddingHorizontal: 15,
+    borderRadius: 12, marginBottom: 15, borderLeftWidth: 4, borderLeftColor: '#2196F3',
   },
-  emptyText: {
-    fontSize: 14, color: '#999', textAlign: 'center',
-    lineHeight: 20, marginBottom: 25,
+  previewBannerText: { fontSize: 13, color: '#0D47A1', fontWeight: '600', textAlign: 'center' },
+  section: {
+    backgroundColor: 'white', borderRadius: 15, padding: 15, marginBottom: 12,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05, shadowRadius: 3, elevation: 2,
   },
-  refreshBtn: {
-    backgroundColor: '#2E7D32', paddingHorizontal: 30,
-    paddingVertical: 12, borderRadius: 25,
+  sectionHeader: {
+    flexDirection: 'row', justifyContent: 'space-between',
+    alignItems: 'center', marginBottom: 12,
   },
-  refreshBtnText: { color: 'white', fontSize: 14, fontWeight: 'bold' },
-
-  // SUBTITLE
-  subtitle: {
-    fontSize: 13, color: '#666', marginBottom: 15, fontWeight: '500',
+  sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 8 },
+  callBtn: {
+    backgroundColor: '#E8F5E9', padding: 12,
+    borderRadius: 10, alignItems: 'center',
   },
-
-  // ORDER CARD
-  orderCard: {
-    backgroundColor: 'white',
-    borderRadius: 15,
-    padding: 15,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06, shadowRadius: 4, elevation: 2,
+  callBtnText: { color: '#2E7D32', fontSize: 15, fontWeight: 'bold' },
+  emptyItems: { fontSize: 13, color: '#999', textAlign: 'center', paddingVertical: 20 },
+  itemRow: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1, borderBottomColor: '#F5F5F5',
   },
-  orderHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F5F5F5',
-  },
-  orderRef: { fontSize: 14, fontWeight: 'bold', color: '#FF8C42' },
-  rewardBadge: {
+  itemNumber: {
+    width: 28, height: 28, borderRadius: 14,
     backgroundColor: '#E8F5E9',
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12,
+    justifyContent: 'center', alignItems: 'center',
+    marginRight: 12,
   },
-  rewardBadgeText: { fontSize: 13, color: '#2E7D32', fontWeight: 'bold' },
-
-  // BADGE PRÊTE PAR COURSIER
-  preteBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#E8F5E9',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#2E7D32',
+  itemNumberText: { fontSize: 13, fontWeight: 'bold', color: '#2E7D32' },
+  itemInfo: { flex: 1 },
+  itemName: { fontSize: 14, fontWeight: '600', color: '#333' },
+  itemQty: { fontSize: 12, color: '#666', marginTop: 3 },
+  itemImageContainer: {
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: '#F9F6F0',
+    justifyContent: 'center', alignItems: 'center',
+    marginLeft: 10,
+    overflow: 'hidden',
   },
-  preteBadgeText: {
-    fontSize: 12,
-    color: '#2E7D32',
-    fontWeight: 'bold',
+  itemIcon: { fontSize: 26 },
+  addressText: { fontSize: 14, color: '#333', lineHeight: 20, fontWeight: '500' },
+  instructionText: { fontSize: 13, color: '#E65100', lineHeight: 19, fontStyle: 'italic' },
+  actionsContainer: { marginTop: 10, marginBottom: 20 },
+  actionBtn: {
+    padding: 16, borderRadius: 14,
+    alignItems: 'center', justifyContent: 'center',
+    minHeight: 54,
   },
-
-  // INFOS COURSIER
-  coursierInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0F7FF',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    marginBottom: 10,
-    gap: 8,
+  actionBtnSuccess: {
+    backgroundColor: '#2196F3', // Bleu pour "Démarrer"
+    shadowColor: '#2196F3', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3, shadowRadius: 6, elevation: 4,
   },
-  coursierInfoIcon: { fontSize: 16 },
-  coursierInfoText: {
-    flex: 1,
-    fontSize: 13,
-    color: '#2196F3',
-    fontWeight: '600',
+  actionBtnAccept: {
+    backgroundColor: '#2E7D32', // Vert pour "Récupérer"
+    shadowColor: '#2E7D32', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3, shadowRadius: 6, elevation: 4,
   },
-
-  orderAddressRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 10,
-  },
-  orderAddressIcon: { fontSize: 16, marginRight: 8 },
-  orderAddress: {
-    flex: 1, fontSize: 14, color: '#333',
-    lineHeight: 19, fontWeight: '500',
-  },
-
-  orderDetails: {
-    flexDirection: 'row',
-    gap: 15,
-    marginBottom: 12,
-  },
-  orderDetailItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  orderDetailIcon: { fontSize: 13 },
-  orderDetailText: { fontSize: 12, color: '#666' },
-
-  // INSTRUCTIONS
-  instructionBox: {
-    backgroundColor: '#FFF3E0',
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 12,
-  },
-  instructionText: {
-    fontSize: 12,
-    color: '#E65100',
-    lineHeight: 16,
-  },
-
-  commissionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: '#FFF3E0',
-    borderRadius: 8,
-    marginBottom: 12,
-  },
-  commissionLabel: { fontSize: 12, color: '#E65100', fontWeight: '600' },
-  commissionValue: { fontSize: 13, color: '#C62828', fontWeight: 'bold' },
-
-  // HINT DÉTAIL
-  viewDetailHint: {
-    backgroundColor: '#F0F7FF',
-    paddingVertical: 8, paddingHorizontal: 10,
-    borderRadius: 8, marginBottom: 12,
-    alignItems: 'center',
-  },
-  viewDetailHintText: { fontSize: 12, color: '#2196F3', fontWeight: '600' },
-
-  acceptBtn: {
-    backgroundColor: '#2E7D32',
-    padding: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-  },
-  acceptBtnLoading: { opacity: 0.7 },
-  acceptBtnText: {
-    color: 'white', fontSize: 15, fontWeight: 'bold',
-  },
+  actionBtnText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
 });

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { 
   View, Text, StyleSheet, ScrollView, TextInput, 
   TouchableOpacity, Image, RefreshControl, Dimensions,
-  BackHandler, ToastAndroid, Platform, Alert // ✅ Alert ajouté ici
+  BackHandler, ToastAndroid, Platform, Alert
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
@@ -61,12 +61,12 @@ export default function HomeScreen({ navigation }: Props) {
   }, [fetchProduits, produits.length]);
 
   useEffect(() => {
-  const loadPromos = async () => {
-    const data = await fetchPromotions();
-    setPromotions(data);
-  };
-  loadPromos();
-}, []);
+    const loadPromos = async () => {
+      const data = await fetchPromotions();
+      setPromotions(data);
+    };
+    loadPromos();
+  }, []);
 
   // Charger les paniers repas
   useEffect(() => {
@@ -91,39 +91,27 @@ export default function HomeScreen({ navigation }: Props) {
     loadPartenaires();
   }, []);
 
-    // ✅ GESTION DU BOUTON RETOUR (Seulement quand on est sur le HomeScreen)
+  // ✅ GESTION DU BOUTON RETOUR
   useFocusEffect(
     useCallback(() => {
       let backPressed = false;
 
       const backAction = () => {
         if (backPressed) {
-          BackHandler.exitApp(); // Quitte l'appli
+          BackHandler.exitApp();
           return true;
         }
-
         backPressed = true;
-        
         if (Platform.OS === 'android') {
           ToastAndroid.show("Appuyez à nouveau pour quitter l'application", ToastAndroid.SHORT);
         } else {
           Alert.alert("Quitter", "Appuyez à nouveau pour quitter l'application");
         }
-
-        setTimeout(() => {
-          backPressed = false;
-        }, 2000); // Le délai de 2 secondes
-
-        return true; // Empêche l'action par défaut (revenir en arrière)
+        setTimeout(() => { backPressed = false; }, 2000);
+        return true;
       };
 
-      const backHandler = BackHandler.addEventListener(
-        'hardwareBackPress',
-        backAction
-      );
-
-      // ✅ Quand on quitte l'écran (ex: on va sur ProductDetail), on désactive l'écouteur
-      // pour que le bouton retour marche normalement.
+      const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
       return () => backHandler.remove();
     }, [])
   );
@@ -188,11 +176,7 @@ export default function HomeScreen({ navigation }: Props) {
           <Text style={styles.slogan}>Faire ton marché autrement</Text>
           <Text style={styles.sloganAdjoukrou}>mɔ́ jɛ̀lɛ̀</Text>
         </View>
-        <ScrollView 
-          style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
+        <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
           <SkeletonBlock width="90%" height={50} borderRadius={15} style={{ margin: 15, alignSelf: 'center' }} />
           <Text style={styles.sectionTitre}>Catégories</Text>
           <CategoriesSkeleton />
@@ -221,10 +205,7 @@ export default function HomeScreen({ navigation }: Props) {
         <View style={styles.rechercheRow}>
           <TouchableOpacity 
             style={styles.hamburgerBtn}
-            onPress={() => {
-              lightHaptic();
-              navigation.openDrawer();
-            }}
+            onPress={() => { lightHaptic(); navigation.openDrawer(); }}
           >
             <Text style={styles.hamburgerIcon}>☰</Text>
           </TouchableOpacity>
@@ -280,11 +261,7 @@ export default function HomeScreen({ navigation }: Props) {
 
         {/* ====== CATÉGORIES ====== */}
         <Text style={styles.sectionTitre}>Catégories</Text>
-        <ScrollView 
-          horizontal 
-          showsHorizontalScrollIndicator={false} 
-          style={styles.categoriesContainer}
-        >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoriesContainer}>
           {[
             { nom: 'Fruits', icone: '🍌' },
             { nom: 'Légumes', icone: '🍅' },
@@ -313,12 +290,9 @@ export default function HomeScreen({ navigation }: Props) {
         {/* ====== PRODUITS FRAIS ====== */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitreInline}>Produits frais du jour</Text>
-          <TouchableOpacity onPress={() => {
-  lightHaptic();
-  navigation.navigate('ProductList');
-}}>
-  <Text style={styles.voirTout}>Voir tout →</Text>
-</TouchableOpacity>
+          <TouchableOpacity onPress={() => { lightHaptic(); navigation.navigate('ProductList'); }}>
+            <Text style={styles.voirTout}>Voir tout →</Text>
+          </TouchableOpacity>
         </View>
 
         {filteredProduits.length === 0 && searchText === '' && (
@@ -334,10 +308,7 @@ export default function HomeScreen({ navigation }: Props) {
             <TouchableOpacity 
               key={produit.id} 
               style={styles.gridCard}
-              onPress={() => {
-                lightHaptic();
-                navigation.navigate('ProductDetail', { product: produit });
-              }}
+              onPress={() => { lightHaptic(); navigation.navigate('ProductDetail', { product: produit }); }}
               activeOpacity={0.7}
             >
               <View style={styles.gridFavBtnTop}>
@@ -353,24 +324,20 @@ export default function HomeScreen({ navigation }: Props) {
               </View>
 
               <View style={styles.gridImageContainer}>
-  {produit.image?.startsWith('http') ? (
-    <Image
-      source={{ uri: produit.image }}
-      style={{ width: '100%', height: '100%', borderRadius: 48 }}
-      resizeMode="cover"
-    />
-  ) : (
-    <Text style={styles.gridImageEmoji}>{produit.image || '📦'}</Text>
-  )}
-</View>
+                {produit.image?.startsWith('http') ? (
+                  <Image
+                    source={{ uri: produit.image }}
+                    style={{ width: '100%', height: '100%', borderRadius: 48 }}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <Text style={styles.gridImageEmoji}>{produit.image || '📦'}</Text>
+                )}
+              </View>
 
               <View style={styles.gridInfo}>
-                <Text style={styles.gridName} numberOfLines={1}>
-                  {produit.nom}
-                </Text>
-                <Text style={styles.gridOrigin} numberOfLines={1}>
-                  {produit.origine}
-                </Text>
+                <Text style={styles.gridName} numberOfLines={1}>{produit.nom}</Text>
+                <Text style={styles.gridOrigin} numberOfLines={1}>{produit.origine}</Text>
               </View>
 
               <View style={styles.gridBottomRow}>
@@ -387,31 +354,26 @@ export default function HomeScreen({ navigation }: Props) {
         </View>
 
         {/* ====== CARROUSEL PROMOS ====== */}
-{promotions.length > 0 && (
-  <>
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitreInline}>🎁 Offres spéciales</Text>
-    </View>
-    <PromoCarousel
-      promotions={promotions}
-      onPress={(promo) =>
-        navigation.navigate('PromoDetail', { promotionId: promo.id })
-      }
-    />
-  </>
-)}
+        {promotions.length > 0 && (
+          <>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitreInline}>🎁 Offres spéciales</Text>
+            </View>
+            <PromoCarousel
+              promotions={promotions}
+              onPress={(promo) => navigation.navigate('PromoDetail', { promotionId: promo.id })}
+            />
+          </>
+        )}
 
         {/* ====== PANIER REPAS ====== */}
         {paniers.length > 0 && (
           <>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitreInline}>🍲 Panier Repas</Text>
-              <TouchableOpacity onPress={() => {
-  lightHaptic();
-  navigation.navigate('ProductList');
-}}>
-  <Text style={styles.voirTout}>Voir tout →</Text>
-</TouchableOpacity>
+              <TouchableOpacity onPress={() => { lightHaptic(); navigation.navigate('ProductList'); }}>
+                <Text style={styles.voirTout}>Voir tout →</Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.paniersGridContainer}>
@@ -428,19 +390,11 @@ export default function HomeScreen({ navigation }: Props) {
                   <View style={styles.panierImageContainer}>
                     <Text style={styles.panierImageEmoji}>{panier.image}</Text>
                   </View>
-
                   <View style={styles.panierInfo}>
-                    <Text style={styles.panierNom} numberOfLines={1}>
-                      {panier.nom}
-                    </Text>
-                    <Text style={styles.panierCategorie} numberOfLines={1}>
-                      {panier.categorie} • {panier.temps_preparation}
-                    </Text>
-                    <Text style={styles.panierPrix}>
-                      {panier.prix_base.toLocaleString()} FCFA
-                    </Text>
+                    <Text style={styles.panierNom} numberOfLines={1}>{panier.nom}</Text>
+                    <Text style={styles.panierCategorie} numberOfLines={1}>{panier.categorie} • {panier.temps_preparation}</Text>
+                    <Text style={styles.panierPrix}>{panier.prix_base.toLocaleString()} FCFA</Text>
                   </View>
-
                   <View style={styles.panierFooter}>
                     <View style={styles.panierPortionsBadge}>
                       <Text style={styles.panierPortionsText}>👥 {panier.portions}</Text>
@@ -458,13 +412,7 @@ export default function HomeScreen({ navigation }: Props) {
 
       {/* ====== BOTTOM NAV ====== */}
       <View style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <TouchableOpacity 
-          style={styles.navItem}
-          onPress={() => {
-            lightHaptic();
-            navigation.navigate('Compte');
-          }}
-        >
+        <TouchableOpacity style={styles.navItem} onPress={() => { lightHaptic(); navigation.navigate('Compte'); }}>
           {user.photo ? (
             <Image source={{ uri: user.photo }} style={styles.navAvatar} />
           ) : (
@@ -472,53 +420,25 @@ export default function HomeScreen({ navigation }: Props) {
           )}
           <Text style={styles.navText}>Compte</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.navItem}
-          onPress={() => {
-            lightHaptic();
-            navigation.navigate('Search');
-          }}
-        >
+        <TouchableOpacity style={styles.navItem} onPress={() => { lightHaptic(); navigation.navigate('Search'); }}>
           <Text style={styles.navIcon}>🔍</Text>
           <Text style={styles.navText}>Recherche</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.navItem}
-          onPress={() => {
-            lightHaptic();
-            navigation.navigate('Cart');
-          }}
-        >
+        <TouchableOpacity style={styles.navItem} onPress={() => { lightHaptic(); navigation.navigate('Cart'); }}>
           <View>
             <Text style={styles.navIcon}>🛒</Text>
             <AnimatedCartBadge count={getItemCount()} />
           </View>
           <Text style={styles.navText}>Panier</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.navItem}
-          onPress={() => {
-            lightHaptic();
-            navigation.navigate('Favorites');
-          }}
-        >
+        <TouchableOpacity style={styles.navItem} onPress={() => { lightHaptic(); navigation.navigate('Favorites'); }}>
           <View>
             <Text style={styles.navIcon}>❤️</Text>
             <AnimatedCartBadge count={getFavoritesCount()} />
           </View>
           <Text style={styles.navText}>Favoris</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.navItem}
-          onPress={() => {
-            lightHaptic();
-            navigation.navigate('Commandes');
-          }}
-        >
+        <TouchableOpacity style={styles.navItem} onPress={() => { lightHaptic(); navigation.navigate('Commandes'); }}>
           <Text style={styles.navIcon}>📦</Text>
           <Text style={styles.navText}>Commandes</Text>
         </TouchableOpacity>
@@ -581,7 +501,6 @@ const styles = StyleSheet.create({
   categorieIconTexte: { fontSize: 30 },
   categorieNom: { fontSize: 12, color: '#666', fontWeight: '500' },
 
-  // ====== GRILLE PRODUITS ======
   gridContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -602,22 +521,14 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08, shadowRadius: 5, elevation: 3,
   },
   gridFavBtnTop: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    zIndex: 10,
+    position: 'absolute', top: 8, right: 8, zIndex: 10,
   },
   gridFavBtnInner: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 32, height: 32, borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.95)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#FF8C42',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 0 },
+    justifyContent: 'center', alignItems: 'center',
+    borderWidth: 1, borderColor: '#FF8C42',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.05, shadowRadius: 1, elevation: 1,
   },
   gridFavBtnTopText: { fontSize: 15 },
@@ -646,7 +557,6 @@ const styles = StyleSheet.create({
   },
   gridAddBtnText: { color: 'white', fontSize: 22, fontWeight: 'bold', marginTop: -2 },
 
-  // ====== PANIER REPAS ======
   paniersGridContainer: {
     flexDirection: 'row', flexWrap: 'wrap',
     paddingHorizontal: 15, justifyContent: 'space-between',
@@ -680,12 +590,6 @@ const styles = StyleSheet.create({
   },
   panierPortionsText: { fontSize: 11, color: '#2E7D32', fontWeight: '600' },
   panierArrow: { fontSize: 18, color: '#FF8C42', fontWeight: 'bold' },
-
-  promoBanner: { backgroundColor: '#A65E2E', margin: 15, padding: 20, borderRadius: 15, alignItems: 'center' },
-  promoTitre: { color: 'white', fontSize: 20, fontWeight: 'bold', marginBottom: 5 },
-  promoTexte: { color: 'white', fontSize: 14, marginBottom: 15, opacity: 0.9 },
-  promoBtn: { backgroundColor: 'white', paddingHorizontal: 25, paddingVertical: 10, borderRadius: 25 },
-  promoBtnTexte: { color: '#A65E2E', fontWeight: 'bold', fontSize: 14 },
 
   bottomNav: {
     flexDirection: 'row', justifyContent: 'space-around',

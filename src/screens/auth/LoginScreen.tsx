@@ -8,9 +8,10 @@ import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../context/AuthContext';
 import { lightHaptic } from '../../utils/haptics';
+import { isModeCoursier } from '../../utils/config';
 
 export default function LoginScreen({ navigation, route }: any) {
-  const { signIn } = useAuth();
+  const { signIn, signOut } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -34,7 +35,7 @@ export default function LoginScreen({ navigation, route }: any) {
     loadUserType();
   }, []);
 
-  // ============ SE CONNECTER ============
+    // ============ SE CONNECTER ============
   const handleLogin = async () => {
     if (!userType) {
       Alert.alert('Info', 'Choisis ton rôle pour continuer');
@@ -49,9 +50,20 @@ export default function LoginScreen({ navigation, route }: any) {
     setLoading(true);
     try {
       await signIn(email, password);
+            
+      // ✅ SÉCURITÉ : Si le mode entrepôt est actif, on interdit la connexion coursier
+      if (userType === 'coursier' && !isModeCoursier()) {
+        Alert.alert('Information', 'L\'espace coursier est actuellement fermé. Nous passons en mode Entrepôt.');
+        await signOut(); // Déconnecte l'utilisateur
+        setLoading(false);
+        return;
+      }
+
+      // ✅ Navigation propre (sans doublon)
       if (userType === 'client') navigation.navigate('MainDrawer');
       else if (userType === 'livreur') navigation.navigate('LivreurDashboard');
       else if (userType === 'coursier') navigation.navigate('CoursierDashboard');
+      
     } catch (error: any) {
       console.error('Erreur connexion:', error);
       Alert.alert('Erreur', 'Email ou mot de passe incorrect');

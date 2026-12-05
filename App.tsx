@@ -1,9 +1,10 @@
 import 'react-native-gesture-handler';
-import React from 'react';
+import React, { useEffect, useRef } from 'react'; 
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createDrawerNavigator } from '@react-navigation/drawer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { syncModeFromSupabase } from './src/utils/config';
 
 // Providers
 import { ToastProvider } from './src/components/Toast';
@@ -13,7 +14,7 @@ import { LivreurProvider } from './src/context/LivreurContext';
 import { CoursierProvider } from './src/context/CoursierContext';
 import { SupabaseProvider } from './src/context/SupabaseContext';
 import { UserProvider } from './src/context/UserContext';
-import { AuthProvider, useAuth } from './src/context/AuthContext'; // ✅ Import useAuth
+import { AuthProvider, useAuth } from './src/context/AuthContext'; 
 import { NotificationsProvider } from './src/context/NotificationsContext';
 
 // Drawer custom
@@ -112,42 +113,72 @@ function MainDrawer() {
   );
 }
 
-// ============ NAVIGATEUR RACINE (Gère la redirection auto) ============
+// ============ NAVIGATEUR RACINE (Gère la redirection auto SEULEMENT à la déconnexion) ============
 function RootNavigator() {
-  const { user } = useAuth(); // ✅ On écoute l'état de connexion
+  const { user } = useAuth(); 
+  const navigationRef = useRef<any>(null);
+  const wasLoggedIn = useRef(false); // ✅ Mémorise si on était connecté
+
+  useEffect(() => {
+    // Si on a un utilisateur, on note qu'on est connecté
+    if (user) {
+      wasLoggedIn.current = true;
+    } 
+    // Si on n'a plus d'utilisateur MAIS qu'on était connecté (déconnexion)
+    else if (!user && wasLoggedIn.current) {
+      console.log("🚪 Déconnexion détectée, redirection vers Login...");
+      if (navigationRef.current) {
+        navigationRef.current.reset({
+          index: 0,
+          routes: [{ name: 'Login' }],
+        });
+      }
+      wasLoggedIn.current = false; // On réinitialise
+    }
+  }, [user]);
 
   return (
-    <Stack.Navigator
-      screenOptions={{ headerShown: false }}
-      initialRouteName="Welcome"
-    >
-      {/* Écrans Auth - Toujours disponibles */}
-      <Stack.Screen name="Welcome" component={WelcomeScreen} />
-      <Stack.Screen name="Login" component={LoginScreen} />
-      <Stack.Screen name="Register" component={RegisterScreen} />
+    <NavigationContainer ref={navigationRef}>
+      <Stack.Navigator
+        screenOptions={{ headerShown: false }}
+        initialRouteName="Welcome" // ✅ On démarre TOUJOURS sur Welcome
+      >
+        <Stack.Screen name="Welcome" component={WelcomeScreen} />
+        <Stack.Screen name="Login" component={LoginScreen} />
+        <Stack.Screen name="Register" component={RegisterScreen} />
 
-      {/* App principale avec Drawer */}
-      <Stack.Screen name="MainDrawer" component={MainDrawer} />
+        <Stack.Screen name="MainDrawer" component={MainDrawer} />
 
-      {/* Écrans Livreur */}
-      <Stack.Screen name="LivreurDashboard" component={LivreurDashboardScreen} />
-      <Stack.Screen name="LivreurOrders" component={LivreurOrdersScreen} />
-      <Stack.Screen name="LivreurTracking" component={LivreurTrackingScreen} />
-      <Stack.Screen name="LivreurHistory" component={LivreurHistoryScreen} />
-      <Stack.Screen name="LivreurProfile" component={LivreurProfileScreen} />
+        <Stack.Screen name="LivreurDashboard" component={LivreurDashboardScreen} />
+        <Stack.Screen name="LivreurOrders" component={LivreurOrdersScreen} />
+        <Stack.Screen name="LivreurTracking" component={LivreurTrackingScreen} />
+        <Stack.Screen name="LivreurHistory" component={LivreurHistoryScreen} />
+        <Stack.Screen name="LivreurProfile" component={LivreurProfileScreen} />
 
-      {/* Écrans Coursier */}
-      <Stack.Screen name="CoursierDashboard" component={CoursierDashboardScreen} />
-      <Stack.Screen name="CoursierCourses" component={CoursierCoursesScreen} />
-      <Stack.Screen name="CoursierCourseDetail" component={CoursierCourseDetailScreen} />
-      <Stack.Screen name="CoursierHistory" component={CoursierHistoryScreen} />
-      <Stack.Screen name="CoursierProfile" component={CoursierProfileScreen} />
-    </Stack.Navigator>
+        <Stack.Screen name="CoursierDashboard" component={CoursierDashboardScreen} />
+        <Stack.Screen name="CoursierCourses" component={CoursierCoursesScreen} />
+        <Stack.Screen name="CoursierCourseDetail" component={CoursierCourseDetailScreen} />
+        <Stack.Screen name="CoursierHistory" component={CoursierHistoryScreen} />
+        <Stack.Screen name="CoursierProfile" component={CoursierProfileScreen} />
+      </Stack.Navigator>
+    </NavigationContainer>
   );
 }
 
 // ============ APP PRINCIPAL ============
 export default function App() {
+
+  const [isReady, setIsReady] = React.useState(false);
+
+  React.useEffect(() => {
+    const init = async () => {
+      await syncModeFromSupabase();
+      setIsReady(true);
+    };
+    init();
+  }, []);
+
+  if (!isReady) return null; // Ou un écran de chargement
   return (
     <SafeAreaProvider>
       <ToastProvider>
@@ -159,9 +190,7 @@ export default function App() {
                   <CartProvider>
                     <LivreurProvider>
                       <CoursierProvider>
-                        <NavigationContainer>
-                          <RootNavigator /> {/* ✅ Composant séparé */}
-                        </NavigationContainer>
+                        <RootNavigator /> 
                       </CoursierProvider>
                     </LivreurProvider>
                   </CartProvider>

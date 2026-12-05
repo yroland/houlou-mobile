@@ -3,6 +3,8 @@ import React, {
 } from 'react';
 import { supabaseFetch } from './SupabaseContext';
 import { useAuth } from './AuthContext';
+import { isModeCoursier } from '../utils/config';
+import { calculateDynamicDeliveryFee } from '../utils/deliveryFeeService';
 
 // ============ TYPES ============
 export type Livreur = {
@@ -132,7 +134,7 @@ export function LivreurProvider({ children }: { children: React.ReactNode }) {
     }
   }, [authUser?.id]);
 
-  // ============ CHARGER LES COMMANDES DISPONIBLES ============
+    // ============ CHARGER LES COMMANDES DISPONIBLES ============
   const loadAvailableOrders = useCallback(async () => {
     if (!livreur || !livreur.is_online) {
       setAvailableOrders([]);
@@ -142,26 +144,40 @@ export function LivreurProvider({ children }: { children: React.ReactNode }) {
     try {
       console.log('📦 Chargement des commandes disponibles...');
 
-      const data = await supabaseFetch(
-        `commandes?select=id,reference,adresse,telephone,total,status,created_at,instructions,coursier_nom,coursier_telephone,coursier_photo,coursier_assigne_at,coursier_prepare_at&status=eq.en_cours&coursier_prepare_at=not.is.null&livreur_id=is.null&order=coursier_prepare_at.asc`
-      );
+      let query = '';
+      
+      if (isModeCoursier()) {
+        query = `commandes?select=*&status=eq.en_cours&coursier_prepare_at=not.is.null&livreur_id=is.null&order=coursier_prepare_at.asc`;
+      } else {
+        query = `commandes?select=*&status=eq.confirmee&livreur_id=is.null&order=created_at.asc`;
+      }
 
-      const enriched: any[] = (data || []).map((cmd: any) => {
-        const adresseLower = (cmd.adresse || '').toLowerCase();
-        let reward = FRAIS_DEFAUT;
-        for (const [zone, prix] of Object.entries(FRAIS_LIVRAISON)) {
-          if (adresseLower.includes(zone)) {
-            reward = prix;
-            break;
-          }
+      const data = await supabaseFetch(query);
+
+      // ✅ ON CALCULE LE VRAI FRAIS DE LIVRAISON POUR CHAQUE COMMANDE
+      const enriched = await Promise.all((data || []).map(async (cmd: any) => {
+        let reward = 1500; // Valeur par défaut si le calcul échoue
+
+        // Si la commande a des coordonnées GPS, on utilise Mapbox
+        if (cmd.latitude && cmd.longitude) {
+          const clientCoords = { 
+            latitude: Number(cmd.latitude), 
+            longitude: Number(cmd.longitude) 
+          };
+          // On appelle ton service de calcul
+          reward = await calculateDynamicDeliveryFee(clientCoords);
+        } else {
+          // Fallback : Si pas de coordonnées, on met un prix de base
+          console.log('⚠️ Coordonnées manquantes pour la commande', cmd.id);
         }
+
         return {
           ...cmd,
-          reward,
-          distance: `${(Math.random() * 5 + 1).toFixed(1)} km`,
-          isPreteParCoursier: cmd.status === 'en_cours' && !!cmd.coursier_nom,
+          reward: reward, // 👈 Le livreur voit le vrai prix !
+          distance: 'Calculé par Mapbox',
+          isPreteParCoursier: isModeCoursier() && cmd.status === 'en_cours' && !!cmd.coursier_nom,
         };
-      });
+      }));
 
       setAvailableOrders(enriched);
       console.log('✅ Commandes disponibles:', enriched.length);

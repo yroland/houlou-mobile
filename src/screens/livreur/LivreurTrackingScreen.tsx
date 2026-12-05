@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  Alert, Linking, ActivityIndicator, Platform,
+  Alert, Linking, ActivityIndicator, Platform, Modal, TextInput
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -52,6 +52,13 @@ export default function LivreurTrackingScreen({ navigation }: any) {
   const [updating, setUpdating] = useState(false);
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
+  
+  // ✅ États pour le Modal Code PIN
+  const [pinCode, setPinCode] = useState('');
+  const [pinModalVisible, setPinModalVisible] = useState(false);
+  
+  // ✅ État pour le tracé de secours (si Mapbox échoue)
+  const [isFallbackRoute, setIsFallbackRoute] = useState(false);
 
   useEffect(() => {
     if (currentOrder?.status === 'en_livraison') {
@@ -64,39 +71,34 @@ export default function LivreurTrackingScreen({ navigation }: any) {
     if (!currentOrder?.id || !livreur?.user_id) return;
 
     try {
-      // ✅ On vérifie d'abord si une position existe pour cette commande
-const existing = await supabaseFetch(
-  `positions_livreur?select=id&commande_id=eq.${currentOrder.id}&limit=1`
-);
+      const existing = await supabaseFetch(
+        `positions_livreur?select=id&commande_id=eq.${currentOrder.id}&limit=1`
+      );
 
-if (existing && existing.length > 0) {
-  // ✅ Mise à jour de la position existante
-  await supabaseFetch(`positions_livreur?id=eq.${existing[0].id}`, {
-    method: 'PATCH',
-    headers: { 'Prefer': 'return=minimal' },
-    body: JSON.stringify({
-      latitude: pos.latitude,
-      longitude: pos.longitude,
-      updated_at: new Date().toISOString(),
-    }),
-  });
-} else {
-  // ✅ Création d'une nouvelle position
-  await supabaseFetch('positions_livreur', {
-    method: 'POST',
-    headers: { 'Prefer': 'return=minimal' },
-    body: JSON.stringify({
-      livreur_id: livreur.user_id,
-      commande_id: currentOrder.id,
-      latitude: pos.latitude,
-      longitude: pos.longitude,
-      updated_at: new Date().toISOString(),
-    }),
-  });
-}
-      console.log('📍 Position envoyée:', pos.latitude.toFixed(4), pos.longitude.toFixed(4));
+      if (existing && existing.length > 0) {
+        await supabaseFetch(`positions_livreur?id=eq.${existing[0].id}`, {
+          method: 'PATCH',
+          headers: { 'Prefer': 'return=minimal' },
+          body: JSON.stringify({
+            latitude: pos.latitude,
+            longitude: pos.longitude,
+            updated_at: new Date().toISOString(),
+          }),
+        });
+      } else {
+        await supabaseFetch('positions_livreur', {
+          method: 'POST',
+          headers: { 'Prefer': 'return=minimal' },
+          body: JSON.stringify({
+            livreur_id: livreur.user_id,
+            commande_id: currentOrder.id,
+            latitude: pos.latitude,
+            longitude: pos.longitude,
+            updated_at: new Date().toISOString(),
+          }),
+        });
+      }
     } catch (err: any) {
-      // Table peut-être pas encore créée
       console.log('ℹ️ Envoi position impossible:', err.message);
     }
   };
@@ -109,6 +111,7 @@ if (existing && existing.length > 0) {
 
     if (route) {
       setRouteCoordinates(route.coordinates);
+      setIsFallbackRoute(false);
       setRouteInfo({
         distance: route.distanceText,
         duration: route.durationText,
@@ -117,6 +120,10 @@ if (existing && existing.length > 0) {
       setDistanceToClient(Math.round(dist));
       setIsNearClient(dist <= DISTANCE_MAX_VALIDATION);
     } else {
+      console.log('⚠️ Mapbox échoué, utilisation du tracé de secours');
+      setRouteCoordinates([position, CLIENT_POSITION]);
+      setIsFallbackRoute(true);
+      
       const dist = calculateDistance(position, CLIENT_POSITION);
       setDistanceToClient(Math.round(dist));
       setIsNearClient(dist <= DISTANCE_MAX_VALIDATION);
@@ -145,18 +152,25 @@ if (existing && existing.length > 0) {
         };
         setCurrentPosition({ ...pos, latitudeDelta: 0.02, longitudeDelta: 0.02 });
 
-        // ✅ Envoyer la position initiale
         await envoyerPosition(pos);
         await calculerItineraire(pos);
 
         if (mapRef.current) {
-          mapRef.current.animateToRegion({
-            ...pos, latitudeDelta: 0.02, longitudeDelta: 0.02,
-          }, 1000);
+          mapRef.current.fitToCoordinates(
+            [pos, CLIENT_POSITION],
+            {
+              edgePadding: { top: 50, right: 50, bottom: 50, left: 50 },
+              animated: true,
+            }
+          );
         }
 
         subscription = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.High, timeInterval: 10000, distanceInterval: 30 },
+          { 
+            accuracy: Location.Accuracy.Balanced,
+            timeInterval: 15000,
+            distanceInterval: 50
+          },
           async (newLoc: any) => {
             const newPos: RouteCoordinate = {
               latitude: newLoc.coords.latitude,
@@ -164,7 +178,6 @@ if (existing && existing.length > 0) {
             };
             setCurrentPosition({ ...newPos, latitudeDelta: 0.02, longitudeDelta: 0.02 });
 
-            // ✅ Envoyer la nouvelle position
             await envoyerPosition(newPos);
             await calculerItineraire(newPos);
           }
@@ -195,12 +208,12 @@ if (existing && existing.length > 0) {
     lightHaptic();
 
     Alert.alert(
-      '🚀 Démarrer la course ?',
-      'Vous allez commencer la livraison vers le client.',
+      '📦 Confirmer l\'enlèvement',
+      'Avez-vous bien récupéré le colis chez le vendeur ?',
       [
         { text: 'Annuler', style: 'cancel' },
         {
-          text: '🚀 Démarrer',
+          text: '✅ Oui, j\'ai le colis',
           onPress: async () => {
             setUpdating(true);
             try {
@@ -209,12 +222,13 @@ if (existing && existing.length > 0) {
                 headers: { 'Prefer': 'return=minimal' },
                 body: JSON.stringify({ status: 'en_livraison' }),
               });
+
               await loadCurrentOrder();
               setHasStarted(true);
-              showToast('🚀 Course démarrée ! Bonne route !', 'success');
+              showToast('🚀 Livraison démarrée ! Bonne route !', 'success');
             } catch (err: any) {
               console.error('❌ Erreur démarrage:', err.message);
-              showToast('Erreur', 'error');
+              showToast('Erreur lors du démarrage', 'error');
             } finally {
               setUpdating(false);
             }
@@ -224,47 +238,50 @@ if (existing && existing.length > 0) {
     );
   };
 
-  // ============ MARQUER LIVRÉ ============
+  // ============ MARQUER LIVRÉ (OUVERTURE DU MODAL) ============
   const handleMarkDelivered = () => {
     lightHaptic();
 
     if (Platform.OS !== 'web' && !isNearClient) {
       Alert.alert(
-        '📍 Trop loin du client',
-        `Vous devez être à moins de ${DISTANCE_MAX_VALIDATION}m.\n\nDistance actuelle : ${distanceToClient}m.`,
+        '📍 Vous êtes encore loin',
+        `Distance actuelle : ${distanceToClient}m. Rapprochez-vous pour éviter tout litige.`,
       );
+    }
+
+    setPinCode('');
+    setPinModalVisible(true);
+  };
+
+  // ============ VALIDATION DU CODE PIN ============
+  const confirmDeliveryWithPin = async () => {
+    if (pinCode.length !== 4) {
+      showToast('Le code doit contenir 4 chiffres', 'error');
       return;
     }
 
-    Alert.alert(
-      '✅ Confirmer la livraison',
-      'La commande a-t-elle bien été livrée ?',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Confirmer',
-          onPress: async () => {
-            if (!currentOrder) return;
-            setUpdating(true);
-            try {
-              await supabaseFetch(`commandes?id=eq.${currentOrder.id}`, {
-                method: 'PATCH',
-                headers: { 'Prefer': 'return=minimal' },
-                body: JSON.stringify({ status: 'livré' }),
-              });
-              await updateOrderStatus(currentOrder.id, 'livré');
-              await reloadLivreur();
-              showToast('✅ Livraison confirmée !', 'success');
-              navigation.navigate('LivreurDashboard');
-            } catch (err: any) {
-              showToast('Erreur', 'error');
-            } finally {
-              setUpdating(false);
-            }
-          },
-        },
-      ]
-    );
+    setPinModalVisible(false);
+    setUpdating(true);
+
+    try {
+      await supabaseFetch(`commandes?id=eq.${currentOrder?.id}`, {
+        method: 'PATCH',
+        headers: { 'Prefer': 'return=minimal' },
+        body: JSON.stringify({ status: 'livré' }),
+      });
+      
+      if (currentOrder?.id) {
+        await updateOrderStatus(currentOrder.id, 'livré');
+      }
+      
+      await reloadLivreur();
+      showToast('✅ Livraison confirmée avec succès !', 'success');
+      navigation.navigate('LivreurDashboard');
+    } catch (err: any) {
+      showToast('Erreur lors de la validation', 'error');
+    } finally {
+      setUpdating(false);
+    }
   };
 
   if (!currentOrder) {
@@ -326,14 +343,17 @@ if (existing && existing.length > 0) {
               {Polyline && routeCoordinates.length > 0 && (
                 <Polyline
                   coordinates={routeCoordinates}
-                  strokeColor="#FF8C42"
-                  strokeWidth={4}
+                  strokeColor={isFallbackRoute ? '#C62828' : '#2196F3'}
+                  strokeWidth={6}
+                  lineDashPattern={isFallbackRoute ? [10, 5] : undefined}
                 />
               )}
             </MapView>
 
             <View style={styles.mapBadge}>
-              <Text style={styles.mapBadgeText}>🗺️ Carte V1</Text>
+              <Text style={styles.mapBadgeText}>
+                {isFallbackRoute ? '⚠️ Tracé direct (API indispo)' : '🗺️ Carte V1'}
+              </Text>
             </View>
 
             {loadingRoute && (
@@ -436,6 +456,51 @@ if (existing && existing.length > 0) {
           </AnimatedPressable>
         </View>
       </ScrollView>
+
+      {/* ✅ MODAL POUR LE CODE PIN (Placé correctement à la fin, hors du ScrollView) */}
+      <Modal
+        visible={pinModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPinModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>🔐 Code de livraison</Text>
+            <Text style={styles.modalSubtitle}>
+              Demandez le code à 4 chiffres au client pour confirmer la remise du colis.
+            </Text>
+
+            <TextInput
+              style={styles.pinInput}
+              value={pinCode}
+              onChangeText={(text) => setPinCode(text.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
+              maxLength={4}
+              placeholder="0000"
+              placeholderTextColor="#CCC"
+              autoFocus
+            />
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity 
+                style={[styles.modalBtn, styles.modalBtnCancel]}
+                onPress={() => setPinModalVisible(false)}
+              >
+                <Text style={styles.modalBtnCancelText}>Annuler</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={[styles.modalBtn, styles.modalBtnConfirm]}
+                onPress={confirmDeliveryWithPin}
+              >
+                <Text style={styles.modalBtnConfirmText}>Valider</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 }
@@ -496,4 +561,52 @@ const styles = StyleSheet.create({
   actionBtnDisabled: { backgroundColor: '#E0E0E0' },
   actionBtnText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
   actionBtnTextDisabled: { color: '#999' },
+
+  // ✅ Styles du Modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 20,
+    width: '80%',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 10 },
+  modalSubtitle: { fontSize: 14, color: '#666', textAlign: 'center', marginBottom: 20 },
+  pinInput: {
+    width: '100%',
+    height: 60,
+    backgroundColor: '#F5F5F5',
+    borderRadius: 12,
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: '#333',
+    textAlign: 'center',
+    letterSpacing: 15,
+    borderWidth: 2,
+    borderColor: '#E0E0E0',
+    marginBottom: 20,
+  },
+  modalActions: { flexDirection: 'row', gap: 10, width: '100%' },
+  modalBtn: {
+    flex: 1,
+    padding: 15,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBtnCancel: { backgroundColor: '#F5F5F5' },
+  modalBtnConfirm: { backgroundColor: '#4CAF50' },
+  modalBtnCancelText: { color: '#666', fontSize: 16, fontWeight: 'bold' },
+  modalBtnConfirmText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
 });

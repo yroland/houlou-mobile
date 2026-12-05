@@ -3,8 +3,8 @@
  * Calcule itinéraires réels, distances et ETA
  */
 
-// ✅ Token public Mapbox (safe à exposer)
-const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || 'MA_CLE_MAPBOX_ICI';
+// ✅ Token public Mapbox (doit commencer par "pk.")
+const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
 
 const MAPBOX_BASE_URL = 'https://api.mapbox.com/directions/v5/mapbox';
 
@@ -50,7 +50,8 @@ export const getRoute = async (
     // Format: longitude,latitude;longitude,latitude
     const coords = `${start.longitude},${start.latitude};${end.longitude},${end.latitude}`;
 
-    const url = `${MAPBOX_BASE_URL}/driving/${coords}?geometries=geojson&overview=full&steps=false&access_token=${MAPBOX_TOKEN}`;
+        // ✅ Utilisation de "driving-traffic" pour prendre en compte les embouteillages
+    const url = `${MAPBOX_BASE_URL}/driving-traffic/${coords}?geometries=geojson&overview=full&steps=false&access_token=${MAPBOX_TOKEN}`;
 
     console.log('🔍 Appel API Mapbox...');
     const response = await fetch(url);

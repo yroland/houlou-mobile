@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, Alert, RefreshControl, Modal,
+  ActivityIndicator, Alert, RefreshControl, Modal, Image // ✅ Image ajouté
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -324,7 +324,7 @@ export default function LivreurOrdersScreen({ navigation }: any) {
                   Aucun article dans cette commande
                 </Text>
               ) : (
-                modalItems.map((item, idx) => (
+               modalItems.map((item, idx) => (
                   <View key={item.id || idx} style={styles.modalItemRow}>
                     <View style={styles.modalItemNumber}>
                       <Text style={styles.modalItemNumberText}>{idx + 1}</Text>
@@ -337,9 +337,15 @@ export default function LivreurOrdersScreen({ navigation }: any) {
                         Quantité : {item.quantite || 1}
                       </Text>
                     </View>
-                    <Text style={styles.modalItemIcon}>
-                      {item.produits?.image || '📦'}
-                    </Text>
+                    {/* ✅ Gestion de l'image du produit */}
+                    {item.produits?.image ? (
+                      <Image 
+                        source={{ uri: item.produits.image }} 
+                        style={styles.modalItemImage} 
+                      />
+                    ) : (
+                      <Text style={styles.modalItemIcon}>📦</Text>
+                    )}
                   </View>
                 ))
               )}
@@ -482,6 +488,12 @@ const styles = StyleSheet.create({
   modalEmptyText: {
     fontSize: 14, color: '#999', textAlign: 'center',
     paddingVertical: 30,
+  },
+    modalItemImage: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: '#F5F5F5',
   },
   modalItemRow: {
     flexDirection: 'row', alignItems: 'center',

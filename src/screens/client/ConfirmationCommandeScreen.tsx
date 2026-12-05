@@ -9,6 +9,7 @@ import { useCart } from '../../context/CartContext';
 import { useUser } from '../../context/UserContext';
 import { useAuth } from '../../context/AuthContext';
 import { supabaseFetch } from '../../context/SupabaseContext';
+import { calculateDynamicDeliveryFee } from '../../utils/deliveryFeeService';
 
 // --- Import conditionnel de la carte (UNIQUEMENT sur mobile) ---
 let MapView: any = null;
@@ -41,6 +42,7 @@ export default function ConfirmationCommandeScreen({ navigation }: any) {
   const [instructions, setInstructions] = useState('');
   const [modePaiement, setModePaiement] = useState('Livraison');
   const [fraisLivraison, setFraisLivraison] = useState(0);
+  const [isCalculatingFee, setIsCalculatingFee] = useState(false);
   
   const [userLocation, setUserLocation] = useState(DEFAULT_LOCATION);
   const [isLoadingLocation, setIsLoadingLocation] = useState(Platform.OS !== 'web');
@@ -51,58 +53,56 @@ export default function ConfirmationCommandeScreen({ navigation }: any) {
   const total = getTotalPrice();
   const totalGeneral = total + fraisLivraison;
 
+   // ============ FONCTION DE CALCUL DYNAMIQUE (CORRIGÉE) ============
+  const updateDeliveryFee = async (coords: { latitude: number; longitude: number }) => {
+    if (!coords.latitude || !coords.longitude) {
+      setFraisLivraison(0);
+      return;
+    }
+    
+    setIsCalculatingFee(true);
+    // ✅ On passe les coordonnées GPS au lieu de l'adresse texte
+    const fee = await calculateDynamicDeliveryFee(coords);
+    setFraisLivraison(fee);
+    setIsCalculatingFee(false);
+  };
+
   // ============ PRÉ-REMPLIR TÉLÉPHONE + ADRESSE PAR DÉFAUT ============
-useEffect(() => {
-  // Téléphone depuis le profil
-  if (user?.telephone && !telephone) {
-    setTelephone(user.telephone);
-    console.log('📞 Téléphone pré-rempli:', user.telephone);
-  }
+  useEffect(() => {
+    // Téléphone depuis le profil
+    if (user?.telephone && !telephone) {
+      setTelephone(user.telephone);
+      console.log('📞 Téléphone pré-rempli:', user.telephone);
+    }
 
-  // Adresse par défaut depuis la table adresses
-  const chargerAdresseParDefaut = async () => {
-    try {
-      const userId = authUser?.id || '00000000-0000-0000-0000-000000000001';
-      console.log('📍 Recherche adresse par défaut...');
+    // Adresse par défaut depuis la table adresses
+    const chargerAdresseParDefaut = async () => {
+      try {
+        const userId = authUser?.id || '00000000-0000-0000-0000-000000000001';
+        console.log('📍 Recherche adresse par défaut...');
 
-      const data = await supabaseFetch(
-        `adresses?select=libelle,adresse&user_id=eq.${userId}&par_defaut=eq.true&limit=1`
-      );
+        const data = await supabaseFetch(
+          `adresses?select=libelle,adresse&user_id=eq.${userId}&par_defaut=eq.true&limit=1`
+        );
 
-      if (data && data.length > 0) {
-        const adresseDefaut = data[0].adresse;
-        console.log('✅ Adresse par défaut trouvée:', adresseDefaut);
-        setAdresse(adresseDefaut);
-        setFraisLivraison(getDeliveryFee(adresseDefaut));
-      } else {
-        console.log('ℹ️ Aucune adresse par défaut enregistrée');
+        if (data && data.length > 0) {
+          const adresseDefaut = data[0].adresse;
+          console.log('✅ Adresse par défaut trouvée:', adresseDefaut);
+          setAdresse(adresseDefaut);
+          // ✅ Utilisation du calcul dynamique
+          updateDeliveryFee(adresseDefaut);
+        } else {
+          console.log('ℹ️ Aucune adresse par défaut enregistrée');
+        }
+      } catch (err: any) {
+        console.error('❌ Erreur chargement adresse:', err.message);
       }
-    } catch (err: any) {
-      console.error('❌ Erreur chargement adresse:', err.message);
-    }
-  };
-
-  if (!adresse) {
-    chargerAdresseParDefaut();
-  }
-}, [user, authUser]);
-// ==================================================================
-
-  // ============ CALCUL FRAIS DE LIVRAISON ============
-  const getDeliveryFee = (address: string) => {
-    if (!address.trim()) return 0;
-    const zones: { [key: string]: number } = {
-      'yopougon': 1000, 'plateau': 1000, 'marcory': 1500,
-      'treichville': 1500, 'koumassi': 1500, 'port-bouët': 1500,
-      'cocody': 2000, 'abobo': 2000, 'bingerville': 2500,
     };
-    const lowerAddress = address.toLowerCase();
-    for (const [zone, price] of Object.entries(zones)) {
-      if (lowerAddress.includes(zone)) return price;
+
+    if (!adresse) {
+      chargerAdresseParDefaut();
     }
-    return 1500;
-  };
-  // ====================================================
+  }, [user, authUser]);
 
   // ============ REVERSE GEOCODING (GPS → Adresse) ============
   const reverseGeocode = async (latitude: number, longitude: number) => {
@@ -110,7 +110,6 @@ useEffect(() => {
       setIsReverseGeocoding(true);
       console.log('🌍 Reverse geocoding pour:', latitude, longitude);
 
-      // Nominatim (OpenStreetMap) - GRATUIT, pas de clé API
       const response = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1&accept-language=fr`,
         {
@@ -127,7 +126,6 @@ useEffect(() => {
       const data = await response.json();
       console.log('✅ Adresse trouvée:', data.display_name);
 
-      // Extraction des composants d'adresse
       const addr = data.address || {};
       const parts = [];
       
@@ -144,13 +142,56 @@ useEffect(() => {
       return formattedAddress;
     } catch (err: any) {
       console.error('❌ Reverse geocoding échoué:', err.message);
-      // Fallback : coordonnées GPS
       return `Position GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
     } finally {
       setIsReverseGeocoding(false);
     }
   };
-  // =========================================================
+  
+      // ============ FORWARD GEOCODING (Mapbox - Beaucoup plus précis) ============
+  const searchAddressOnMap = async (text: string) => {
+    try {
+      console.log('🔍 Recherche Mapbox pour:', text);
+      
+      // ⚠️ REMPLACE CETTE CLÉ PAR TA CLÉ PUBLIQUE MAPBOX (celle qui commence par pk.)
+     const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
+      
+      // On ajoute "Abidjan" pour forcer la recherche dans ta zone géographique
+      const query = encodeURIComponent(`${text}, Abidjan, Côte d'Ivoire`);
+      const response = await fetch(
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${query}.json?access_token=${MAPBOX_TOKEN}&limit=1&country=CI`
+      );
+
+      const data = await response.json();
+
+      if (data && data.features && data.features.length > 0) {
+        // Mapbox renvoie les coordonnées dans cet ordre : [longitude, latitude]
+        const [lon, lat] = data.features[0].center;
+
+        const newCoords = {
+          latitude: lat,
+          longitude: lon,
+          latitudeDelta: 0.01,
+          longitudeDelta: 0.01,
+        };
+
+        console.log('✅ Adresse trouvée via Mapbox:', data.features[0].place_name);
+
+        // On centre la carte sur la nouvelle adresse
+        if (mapRef.current) {
+          mapRef.current.animateToRegion(newCoords, 1000);
+        }
+
+        // On met à jour le marqueur et on recalcule les frais de livraison
+        await updateLocationAndFee(newCoords, false); 
+      } else {
+        console.log('⚠️ Adresse introuvable sur Mapbox');
+        // Optionnel : tu peux afficher un petit message au client
+      }
+    } catch (err) {
+      console.error('❌ Erreur recherche adresse:', err);
+    }
+  };
 
   // ============ LOCALISATION AU DÉMARRAGE ============
   useEffect(() => {
@@ -181,20 +222,20 @@ useEffect(() => {
   }, []);
   // ====================================================
 
-  // ============ MISE À JOUR POSITION + ADRESSE ============
+    // ============ MISE À JOUR POSITION + ADRESSE ============
   const updateLocationAndFee = async (coords: any, fetchAddress = true) => {
     setSelectedLocation(coords);
 
+    // ✅ On calcule les frais instantanément avec la position exacte
+    updateDeliveryFee(coords);
+
     if (fetchAddress) {
-      // Reverse geocoding : GPS → adresse lisible
       const address = await reverseGeocode(coords.latitude, coords.longitude);
       if (address) {
         setAdresse(address);
-        setFraisLivraison(getDeliveryFee(address));
       }
     }
   };
-  // =======================================================
 
   const handleMapPress = (event: any) => {
     if (!event?.nativeEvent?.coordinate) return;
@@ -247,10 +288,20 @@ useEffect(() => {
     }
   };
   // ==============================================================
-
+  
+    // ✅ Utilisation du debounce pour chercher l'adresse en temps réel
   const handleAdresseChange = (text: string) => {
     setAdresse(text);
-    setFraisLivraison(text.length > 3 ? getDeliveryFee(text) : 0);
+
+    // Si le texte est assez long, on lance la recherche
+    if (text.length > 3) {
+      if ((window as any).addressTimeout) {
+        clearTimeout((window as any).addressTimeout);
+      }
+      (window as any).addressTimeout = setTimeout(() => {
+        searchAddressOnMap(text);
+      }, 1000); // Attend 1 seconde après la dernière frappe
+    }
   };
 
   const handleConfirmerCommande = () => {
@@ -258,20 +309,23 @@ useEffect(() => {
       Alert.alert('⚠️ Information', 'Veuillez saisir votre adresse de livraison');
       return;
     }
-    if (!telephone.trim()) {
-      Alert.alert('⚠️ Information', 'Veuillez saisir votre numéro de téléphone');
+    if (!telephone.trim() || telephone.length < 10) {
+      Alert.alert('⚠️ Information', 'Veuillez saisir un numéro de téléphone valide');
       return;
     }
-    if (telephone.length < 10) {
-      Alert.alert('⚠️ Information', 'Le numéro de téléphone doit contenir 10 chiffres');
-      return;
-    }
+
+    const generatedPin = Math.floor(1000 + Math.random() * 9000).toString();
+
     navigation.navigate('CommandeConfirmee', {
       adresse, 
       telephone, 
       total: totalGeneral,
       instructions,
       modePaiement,
+      codeLivraison: generatedPin,
+      // ✅ On transmet les coordonnées exactes à la commande
+      latitude: selectedLocation.latitude,
+      longitude: selectedLocation.longitude,
     });
   };
 
@@ -378,9 +432,15 @@ useEffect(() => {
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Livraison</Text>
             <Text style={styles.totalValue}>
-              {!adresse.trim() ? 'À déterminer' : 
-               total >= 20000 ? 'OFFERTE 🎉' : 
-               fraisLivraison.toLocaleString() + ' FCFA'}
+              {isCalculatingFee ? (
+                'Calcul en cours...'
+              ) : !adresse.trim() ? (
+                'À déterminer'
+              ) : total >= 20000 ? (
+                'OFFERTE 🎉'
+              ) : (
+                fraisLivraison.toLocaleString() + ' FCFA'
+              )}
             </Text>
           </View>
           

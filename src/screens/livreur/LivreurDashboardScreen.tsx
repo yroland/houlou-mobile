@@ -6,15 +6,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useLivreur } from '../../context/LivreurContext';
+import { useAuth } from '../../context/AuthContext'; // ✅ Import ajouté pour la déconnexion
 import { useToast } from '../../components/Toast';
 import AnimatedPressable from '../../components/AnimatedPressable';
 import { lightHaptic } from '../../utils/haptics';
+// ✅ On importe les deux fonctions
+import { isModeCoursier, isModeEntrepot } from '../../utils/config';
 
 export default function LivreurDashboardScreen({ navigation }: any) {
   const {
     livreur, loading, stats, availableOrders,
     reloadLivreur, toggleStatus, rechargerSolde,
   } = useLivreur();
+  const { signOut } = useAuth(); // ✅ Récupération de la fonction de déconnexion
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
@@ -76,6 +80,34 @@ export default function LivreurDashboardScreen({ navigation }: any) {
             if (ok) showToast('+10 000 FCFA ajoutés !', 'success');
             else showToast('Erreur', 'error');
           },
+        },
+      ]
+    );
+  };
+
+  // ============ DÉCONNEXION ============
+  const handleLogout = () => {
+    lightHaptic();
+    Alert.alert(
+      'Déconnexion',
+      'Voulez-vous vraiment vous déconnecter ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { 
+          text: 'Se déconnecter', 
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await signOut(); // ✅ Appel à la vraie fonction
+              showToast('Déconnecté avec succès', 'info');
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Login' }], // ✅ Redirection forcée vers le login
+              });
+            } catch (error) {
+              showToast('Erreur lors de la déconnexion', 'error');
+            }
+          }
         },
       ]
     );
@@ -217,11 +249,13 @@ export default function LivreurDashboardScreen({ navigation }: any) {
           </View>
         </View>
 
-        {/* STATS */}
+                {/* STATS */}
         <View style={styles.statsGrid}>
           <View style={styles.statCard}>
-            <Text style={styles.statNumber}>{stats.pendingOrders}</Text>
-            <Text style={styles.statLabel}>Courses dispo</Text>
+            <Text style={styles.statNumber}>{availableOrders.length}</Text>
+            <Text style={styles.statLabel}>
+              {isModeEntrepot() ? 'Colis dispo' : 'Courses dispo'}
+            </Text>
           </View>
           <View style={styles.statCard}>
             <Text style={styles.statNumber}>{livreur.total_livraisons}</Text>
@@ -300,8 +334,10 @@ export default function LivreurDashboardScreen({ navigation }: any) {
               (!livreur.is_online || soldeInsuffisant) && styles.actionCardDisabled,
             ]}
           >
-            <Text style={styles.actionIcon}>📋</Text>
-            <Text style={styles.actionLabel}>Courses dispo</Text>
+                        <Text style={styles.actionIcon}>📋</Text>
+            <Text style={styles.actionLabel}>
+              {isModeEntrepot() ? 'Colis en entrepôt' : 'Courses dispo'}
+            </Text>
             {availableOrders.length > 0 && livreur.is_online && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{availableOrders.length}</Text>
@@ -374,6 +410,14 @@ export default function LivreurDashboardScreen({ navigation }: any) {
             </Text>
           </View>
         )}
+
+        {/* BOUTON DÉCONNEXION (CORRIGÉ) */}
+        <AnimatedPressable
+          onPress={handleLogout} // ✅ Appel de la nouvelle fonction
+          style={styles.logoutBtn}
+        >
+          <Text style={styles.logoutBtnText}>🚪 Se déconnecter</Text>
+        </AnimatedPressable>
       </ScrollView>
     </View>
   );
@@ -541,6 +585,21 @@ trackingBtnText: { color: 'white', fontWeight: 'bold', fontSize: 15 },
     backgroundColor: 'white', borderRadius: 12, padding: 15,
     flex: 1, marginHorizontal: 4, alignItems: 'center',
     borderWidth: 1, borderColor: '#E8F5E9', position: 'relative',
+  },
+    logoutBtn: {
+    backgroundColor: '#FFEBEE',
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 10,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#FFCDD2',
+  },
+  logoutBtnText: {
+    color: '#C62828',
+    fontSize: 15,
+    fontWeight: 'bold',
   },
   actionCardDisabled: { opacity: 0.5 },
   actionIcon: { fontSize: 28, marginBottom: 6 },

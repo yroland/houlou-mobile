@@ -8,6 +8,8 @@ import { StatusBar } from 'expo-status-bar';
 import { supabaseFetch } from '../../context/SupabaseContext';
 import { useToast } from '../../components/Toast';
 import { lightHaptic } from '../../utils/haptics';
+// ✅ IMPORT AJOUTÉ ICI
+import { getRoute, RouteCoordinate } from '../../utils/mapboxService';
 
 let MapView: any = null;
 let Marker: any = null;
@@ -37,6 +39,10 @@ export default function SuiviCommandeScreen({ navigation, route }: any) {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // ✅ Nouveaux états pour l'itinéraire
+  const [routeCoordinates, setRouteCoordinates] = useState<RouteCoordinate[]>([]);
+  const [routeDuration, setRouteDuration] = useState<string | null>(null);
 
   // ============ CHARGEMENT COMMANDE ============
   const loadCommande = useCallback(async () => {
@@ -108,6 +114,20 @@ export default function SuiviCommandeScreen({ navigation, route }: any) {
 
     return () => clearInterval(interval);
   }, [loadCommande, loadLivreurPosition]);
+
+  // ============ CALCUL DE L'ITINÉRAIRE ============
+  useEffect(() => {
+    const fetchRoute = async () => {
+      if (livreurPosition && Platform.OS !== 'web') {
+        const route = await getRoute(livreurPosition, CLIENT_POSITION);
+        if (route) {
+          setRouteCoordinates(route.coordinates);
+          setRouteDuration(route.durationText);
+        }
+      }
+    };
+    fetchRoute();
+  }, [livreurPosition]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -245,13 +265,39 @@ export default function SuiviCommandeScreen({ navigation, route }: any) {
                 description={commande.adresse}
                 pinColor="#2E7D32"
               />
+              
+              {/* ✅ TRACÉ DE L'ITINÉRAIRE */}
+              {Polyline && routeCoordinates.length > 0 && (
+                <Polyline
+                  coordinates={routeCoordinates}
+                  strokeColor="#2196F3"
+                  strokeWidth={5}
+                />
+              )}
             </MapView>
 
             <View style={styles.liveBadge}>
               <View style={styles.liveDot} />
               <Text style={styles.liveText}>
-                {livreurPosition ? 'Suivi en direct' : 'En attente du livreur'}
+                {routeDuration 
+                  ? `Arrivée dans ${routeDuration}` 
+                  : (livreurPosition ? 'Suivi en direct' : 'En attente du livreur')}
               </Text>
+            </View>
+          </View>
+        )}
+
+        {/* ✅ ENCART CODE DE LIVRAISON */}
+        {commande.code_livraison && commande.status !== 'livré' && (
+          <View style={styles.pinCard}>
+            <View style={styles.pinHeader}>
+              <Text style={styles.pinTitle}>🔐 Code de livraison</Text>
+            </View>
+            <Text style={styles.pinInstruction}>
+              Donnez ce code à votre livreur à la réception de votre colis :
+            </Text>
+            <View style={styles.pinCodeContainer}>
+              <Text style={styles.pinCodeText}>{commande.code_livraison}</Text>
             </View>
           </View>
         )}
@@ -420,6 +466,22 @@ const styles = StyleSheet.create({
   },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#4CAF50' },
   liveText: { color: 'white', fontSize: 11, fontWeight: 'bold' },
+
+  // ✅ Styles pour l'encart Code PIN
+  pinCard: {
+    backgroundColor: '#FFF3E0', borderRadius: 15, padding: 15, marginBottom: 15,
+    borderWidth: 2, borderColor: '#FF8C42', borderStyle: 'dashed',
+  },
+  pinHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  pinTitle: { fontSize: 16, fontWeight: 'bold', color: '#E65100' },
+  pinInstruction: { fontSize: 13, color: '#BF360C', marginBottom: 12 },
+  pinCodeContainer: {
+    backgroundColor: 'white', paddingVertical: 12, borderRadius: 10,
+    alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1, shadowRadius: 3, elevation: 2,
+  },
+  pinCodeText: { fontSize: 32, fontWeight: 'bold', color: '#FF8C42', letterSpacing: 8 },
+
   livreurCard: {
     backgroundColor: 'white', borderRadius: 15, padding: 15, marginBottom: 15,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },

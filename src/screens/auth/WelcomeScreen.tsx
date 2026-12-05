@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { lightHaptic } from '../../utils/haptics';
+import { isModeCoursier } from '../../utils/config';
 
 export default function WelcomeScreen({ navigation }: any) {
   // ============ CHOISIR UN RÔLE ============
@@ -20,7 +21,7 @@ export default function WelcomeScreen({ navigation }: any) {
     }
   };
 
-  const roles = [
+   const allRoles = [
     {
       id: 'client',
       icon: '👤',
@@ -43,6 +44,11 @@ export default function WelcomeScreen({ navigation }: any) {
       color: '#2196F3',
     },
   ];
+
+  // ✅ Filtrage : On ne garde le coursier que si on est en mode COURSIER
+  const roles = allRoles.filter(role => 
+    role.id !== 'coursier' || isModeCoursier()
+  );
 
   return (
     <SafeAreaView style={styles.container}>

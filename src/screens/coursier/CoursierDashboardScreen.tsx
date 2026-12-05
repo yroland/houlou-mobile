@@ -2,12 +2,13 @@ import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, RefreshControl,
-  BackHandler, ToastAndroid, Platform, Alert // ✅ Ajout des imports pour le bouton retour
+  BackHandler, ToastAndroid, Platform, Alert, Image // ✅ Image ajoutée
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useFocusEffect } from '@react-navigation/native'; // ✅ Import useFocusEffect
+import { useFocusEffect } from '@react-navigation/native';
 import { useCoursier } from '../../context/CoursierContext';
+import { useAuth } from '../../context/AuthContext'; // ✅ Import useAuth
 import { useToast } from '../../components/Toast';
 import AnimatedPressable from '../../components/AnimatedPressable';
 import { lightHaptic } from '../../utils/haptics';
@@ -17,6 +18,7 @@ export default function CoursierDashboardScreen({ navigation }: any) {
     coursier, loading, stats, availableCourses,
     myCourses, pendingLivreur, reloadCoursier, toggleStatus,
   } = useCoursier();
+  const { signOut } = useAuth(); // ✅ Récupération de la fonction de déconnexion
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
@@ -28,7 +30,7 @@ export default function CoursierDashboardScreen({ navigation }: any) {
 
       const backAction = () => {
         if (backPressed) {
-          BackHandler.exitApp(); // Quitte l'appli
+          BackHandler.exitApp();
           return true;
         }
 
@@ -69,6 +71,29 @@ export default function CoursierDashboardScreen({ navigation }: any) {
     showToast(
       coursier.is_online ? '🔴 Vous êtes hors ligne' : '🟢 Vous êtes en ligne',
       coursier.is_online ? 'info' : 'success'
+    );
+  };
+
+  // ✅ FONCTION DE DÉCONNEXION
+  const handleLogout = () => {
+    lightHaptic();
+    Alert.alert(
+      'Déconnexion',
+      'Voulez-vous vraiment vous déconnecter ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Se déconnecter',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await signOut();
+            } catch (error) {
+              showToast('Erreur lors de la déconnexion', 'error');
+            }
+          },
+        },
+      ]
     );
   };
 
@@ -113,10 +138,22 @@ export default function CoursierDashboardScreen({ navigation }: any) {
     <View style={styles.container}>
       <StatusBar style="light" />
 
+      {/* HEADER avec Photo */}
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <View style={styles.headerLeft}>
-          <Text style={styles.titre}>🏃 HOULOU Coursier</Text>
-          <Text style={styles.headerSubtitle}>Bonjour, {coursier.nom}</Text>
+          <View style={styles.userInfoRow}>
+            {coursier.photo ? (
+              <Image source={{ uri: coursier.photo }} style={styles.avatar} />
+            ) : (
+              <View style={styles.avatarPlaceholder}>
+                <Text style={styles.avatarEmoji}>👤</Text>
+              </View>
+            )}
+            <View>
+              <Text style={styles.titre}>🏃 HOULOU Coursier</Text>
+              <Text style={styles.headerSubtitle}>Bonjour, {coursier.nom}</Text>
+            </View>
+          </View>
         </View>
         <AnimatedPressable
           onPress={handleToggleStatus}
@@ -133,7 +170,8 @@ export default function CoursierDashboardScreen({ navigation }: any) {
 
       <ScrollView
         style={styles.scrollContent}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 20 }}
+        // ✅ Marge en bas pour ne pas cacher le contenu derrière le bouton fixe
+        contentContainerStyle={{ paddingBottom: 100 }} 
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         showsVerticalScrollIndicator={false}
       >
@@ -330,6 +368,19 @@ export default function CoursierDashboardScreen({ navigation }: any) {
           </View>
         )}
       </ScrollView>
+
+      {/* ✅ BOUTON DÉCONNEXION FIXÉ EN BAS */}
+      <View style={[
+        styles.bottomBar, 
+        { paddingBottom: Math.max(insets.bottom, 15) } 
+      ]}>
+        <TouchableOpacity
+          style={styles.logoutBtn}
+          onPress={handleLogout}
+        >
+          <Text style={styles.logoutBtnText}>🚪 Se déconnecter</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -343,6 +394,13 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 25, borderBottomRightRadius: 25,
   },
   headerLeft: { flex: 1 },
+  
+  // ✅ Nouveaux styles pour le header avec photo
+  userInfoRow: { flexDirection: 'row', alignItems: 'center' },
+  avatar: { width: 45, height: 45, borderRadius: 22.5, marginRight: 12, borderWidth: 2, borderColor: 'white' },
+  avatarPlaceholder: { width: 45, height: 45, borderRadius: 22.5, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center', marginRight: 12, borderWidth: 2, borderColor: 'white' },
+  avatarEmoji: { fontSize: 22 },
+
   titre: { fontSize: 20, fontWeight: 'bold', color: 'white' },
   headerSubtitle: { fontSize: 13, color: 'rgba(255,255,255,0.85)', marginTop: 3 },
   statusButton: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
@@ -437,4 +495,30 @@ const styles = StyleSheet.create({
   },
   warningTitle: { fontSize: 14, fontWeight: 'bold', color: '#E65100', marginBottom: 6 },
   warningText: { fontSize: 12, color: '#BF360C', lineHeight: 18 },
+
+  // ✅ Styles du bouton déconnexion fixe
+  bottomBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 15,
+    paddingTop: 15,
+    backgroundColor: '#F9F6F0',
+    borderTopWidth: 1,
+    borderTopColor: '#E0E0E0',
+  },
+  logoutBtn: {
+    backgroundColor: 'white',
+    borderWidth: 1,
+    borderColor: '#f44336',
+    padding: 15,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  logoutBtnText: {
+    color: '#f44336',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
 });
