@@ -24,19 +24,19 @@ if (Platform.OS !== 'web') {
   Location = require('expo-location');
 }
 
-const DEFAULT_LOCATION = {
-  latitude: 5.359952,
-  longitude: -4.008256,
-  latitudeDelta: 0.02,
-  longitudeDelta: 0.02,
+// ✅ Point de prise en charge FIXE : Marché Gouro d'Adjamé
+const MARCHE_GOURO: RouteCoordinate = {
+  latitude: 5.3599,
+  longitude: -4.0225,
 };
 
-const DISTANCE_MAX_VALIDATION = 500;
-
+// Position client (à remplacer par les coordonnées réelles de la commande)
 const CLIENT_POSITION: RouteCoordinate = {
   latitude: 5.3620,
   longitude: -4.0100,
 };
+
+const DISTANCE_MAX_VALIDATION = 500;
 
 export default function LivreurTrackingScreen({ navigation }: any) {
   const { livreur, stats, updateOrderStatus, reloadLivreur, loadCurrentOrder } = useLivreur();
@@ -44,7 +44,11 @@ export default function LivreurTrackingScreen({ navigation }: any) {
   const mapRef = useRef<any>(null);
 
   const currentOrder = stats.currentOrder;
-  const [currentPosition, setCurrentPosition] = useState(DEFAULT_LOCATION);
+  const [currentPosition, setCurrentPosition] = useState({
+    ...MARCHE_GOURO,
+    latitudeDelta: 0.02,
+    longitudeDelta: 0.02,
+  });
   const [routeCoordinates, setRouteCoordinates] = useState<RouteCoordinate[]>([]);
   const [routeInfo, setRouteInfo] = useState<{ distance: string; duration: string } | null>(null);
   const [distanceToClient, setDistanceToClient] = useState<number | null>(null);
@@ -52,11 +56,11 @@ export default function LivreurTrackingScreen({ navigation }: any) {
   const [updating, setUpdating] = useState(false);
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
-  
+
   // ✅ États pour le Modal Code PIN
   const [pinCode, setPinCode] = useState('');
   const [pinModalVisible, setPinModalVisible] = useState(false);
-  
+
   // ✅ État pour le tracé de secours (si Mapbox échoue)
   const [isFallbackRoute, setIsFallbackRoute] = useState(false);
 
@@ -106,7 +110,8 @@ export default function LivreurTrackingScreen({ navigation }: any) {
   // ============ CALCUL ITINÉRAIRE ============
   const calculerItineraire = async (position: RouteCoordinate) => {
     setLoadingRoute(true);
-    const route = await getRoute(position, CLIENT_POSITION);
+    // ✅ Départ FIXE : Marché Gouro
+    const route = await getRoute(MARCHE_GOURO, CLIENT_POSITION);
     setLoadingRoute(false);
 
     if (route) {
@@ -121,9 +126,9 @@ export default function LivreurTrackingScreen({ navigation }: any) {
       setIsNearClient(dist <= DISTANCE_MAX_VALIDATION);
     } else {
       console.log('⚠️ Mapbox échoué, utilisation du tracé de secours');
-      setRouteCoordinates([position, CLIENT_POSITION]);
+      setRouteCoordinates([MARCHE_GOURO, CLIENT_POSITION]);
       setIsFallbackRoute(true);
-      
+
       const dist = calculateDistance(position, CLIENT_POSITION);
       setDistanceToClient(Math.round(dist));
       setIsNearClient(dist <= DISTANCE_MAX_VALIDATION);
@@ -157,7 +162,7 @@ export default function LivreurTrackingScreen({ navigation }: any) {
 
         if (mapRef.current) {
           mapRef.current.fitToCoordinates(
-            [pos, CLIENT_POSITION],
+            [MARCHE_GOURO, CLIENT_POSITION],
             {
               edgePadding: { top: 50, right: 50, bottom: 50, left: 50 },
               animated: true,
@@ -166,7 +171,7 @@ export default function LivreurTrackingScreen({ navigation }: any) {
         }
 
         subscription = await Location.watchPositionAsync(
-          { 
+          {
             accuracy: Location.Accuracy.Balanced,
             timeInterval: 15000,
             distanceInterval: 50
@@ -209,7 +214,7 @@ export default function LivreurTrackingScreen({ navigation }: any) {
 
     Alert.alert(
       '📦 Confirmer l\'enlèvement',
-      'Avez-vous bien récupéré le colis chez le vendeur ?',
+      'Avez-vous bien récupéré le colis au Marché Gouro ?',
       [
         { text: 'Annuler', style: 'cancel' },
         {
@@ -220,12 +225,16 @@ export default function LivreurTrackingScreen({ navigation }: any) {
               await supabaseFetch(`commandes?id=eq.${currentOrder.id}`, {
                 method: 'PATCH',
                 headers: { 'Prefer': 'return=minimal' },
-                body: JSON.stringify({ status: 'en_livraison' }),
+                body: JSON.stringify({
+                  status: 'en_livraison',
+                  depart_latitude: MARCHE_GOURO.latitude,
+                  depart_longitude: MARCHE_GOURO.longitude,
+                }),
               });
 
               await loadCurrentOrder();
               setHasStarted(true);
-              showToast('🚀 Livraison démarrée ! Bonne route !', 'success');
+              showToast('🚀 Livraison démarrée depuis le Marché Gouro !', 'success');
             } catch (err: any) {
               console.error('❌ Erreur démarrage:', err.message);
               showToast('Erreur lors du démarrage', 'error');
@@ -269,11 +278,11 @@ export default function LivreurTrackingScreen({ navigation }: any) {
         headers: { 'Prefer': 'return=minimal' },
         body: JSON.stringify({ status: 'livré' }),
       });
-      
+
       if (currentOrder?.id) {
         await updateOrderStatus(currentOrder.id, 'livré');
       }
-      
+
       await reloadLivreur();
       showToast('✅ Livraison confirmée avec succès !', 'success');
       navigation.navigate('LivreurDashboard');
@@ -330,10 +339,21 @@ export default function LivreurTrackingScreen({ navigation }: any) {
             <MapView
               ref={mapRef}
               style={styles.map}
-              initialRegion={currentPosition}
+              initialRegion={{
+                latitude: MARCHE_GOURO.latitude,
+                longitude: MARCHE_GOURO.longitude,
+                latitudeDelta: 0.02,
+                longitudeDelta: 0.02,
+              }}
               showsUserLocation={true}
               showsMyLocationButton={true}
             >
+              <Marker
+                coordinate={MARCHE_GOURO}
+                title="🏪 Marché Gouro"
+                description="Point de prise en charge"
+                pinColor="#FF8C42"
+              />
               <Marker
                 coordinate={CLIENT_POSITION}
                 title="🏠 Client"
@@ -457,7 +477,7 @@ export default function LivreurTrackingScreen({ navigation }: any) {
         </View>
       </ScrollView>
 
-      {/* ✅ MODAL POUR LE CODE PIN (Placé correctement à la fin, hors du ScrollView) */}
+      {/* ✅ MODAL POUR LE CODE PIN */}
       <Modal
         visible={pinModalVisible}
         transparent
@@ -483,14 +503,14 @@ export default function LivreurTrackingScreen({ navigation }: any) {
             />
 
             <View style={styles.modalActions}>
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.modalBtn, styles.modalBtnCancel]}
                 onPress={() => setPinModalVisible(false)}
               >
                 <Text style={styles.modalBtnCancelText}>Annuler</Text>
               </TouchableOpacity>
-              
-              <TouchableOpacity 
+
+              <TouchableOpacity
                 style={[styles.modalBtn, styles.modalBtnConfirm]}
                 onPress={confirmDeliveryWithPin}
               >
@@ -500,7 +520,6 @@ export default function LivreurTrackingScreen({ navigation }: any) {
           </View>
         </View>
       </Modal>
-
     </SafeAreaView>
   );
 }
@@ -562,7 +581,6 @@ const styles = StyleSheet.create({
   actionBtnText: { color: 'white', fontSize: 16, fontWeight: 'bold' },
   actionBtnTextDisabled: { color: '#999' },
 
-  // ✅ Styles du Modal
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',

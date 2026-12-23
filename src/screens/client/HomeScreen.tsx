@@ -431,13 +431,10 @@ export default function HomeScreen({ navigation }: Props) {
           </View>
           <Text style={styles.navText}>Panier</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => { lightHaptic(); navigation.navigate('Favorites'); }}>
-          <View>
-            <Text style={styles.navIcon}>❤️</Text>
-            <AnimatedCartBadge count={getFavoritesCount()} />
-          </View>
-          <Text style={styles.navText}>Favoris</Text>
-        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => { lightHaptic(); navigation.navigate('Historique'); }}>
+  <Text style={styles.navIcon}>🕐</Text>
+  <Text style={styles.navText}>Historique</Text>
+</TouchableOpacity>
         <TouchableOpacity style={styles.navItem} onPress={() => { lightHaptic(); navigation.navigate('Commandes'); }}>
           <Text style={styles.navIcon}>📦</Text>
           <Text style={styles.navText}>Commandes</Text>

@@ -89,6 +89,21 @@ export default function CompteScreen({ navigation }: any) {
   <Text style={styles.actionArrow}>→</Text>
 </TouchableOpacity>
 
+{/* ✅ NOUVEAU : Historique */}
+<TouchableOpacity 
+  style={styles.actionCard}
+  onPress={() => navigation.navigate('Historique')}
+>
+  <View style={styles.actionIconContainer}>
+    <Text style={styles.actionIcon}>🕐</Text>
+  </View>
+  <View style={styles.actionInfo}>
+    <Text style={styles.actionTitle}>Historique</Text>
+    <Text style={styles.actionSubtitle}>Commandes passées (semaine, mois, plus anciennes)</Text>
+  </View>
+  <Text style={styles.actionArrow}>→</Text>
+</TouchableOpacity>
+
 {/* ✅ NOUVEAU : Mon Panier */}
 <TouchableOpacity 
   style={styles.actionCard}

@@ -54,6 +54,8 @@ export const getRoute = async (
     const url = `${MAPBOX_BASE_URL}/driving-traffic/${coords}?geometries=geojson&overview=full&steps=false&access_token=${MAPBOX_TOKEN}`;
 
     console.log('🔍 Appel API Mapbox...');
+    console.log('🔑 Token au moment de l\'appel:', JSON.stringify(MAPBOX_TOKEN));
+console.log('🔗 URL complète:', url);
     const response = await fetch(url);
 
     if (!response.ok) {

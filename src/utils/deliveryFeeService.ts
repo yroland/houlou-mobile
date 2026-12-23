@@ -7,7 +7,7 @@ const PRICE_PER_MIN = 10;  // Prix par minute
 
 // 📍 POINT DE DÉPART : Marché Gouro d'Adjamé
 const DEPART_POINT: RouteCoordinate = {
-  latitude: 5.3582, 
+  latitude: 5.3599, 
   longitude: -4.0225,
 };
 

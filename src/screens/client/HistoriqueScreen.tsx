@@ -17,10 +17,13 @@ type Commande = {
   created_at: string;
 };
 
+type Filtre = 'semaine' | 'mois' | 'tous';
+
 export default function HistoriqueScreen({ navigation }: any) {
   const [commandes, setCommandes] = useState<Commande[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [filtre, setFiltre] = useState<Filtre>('tous');
   const { user: authUser } = useAuth();
   const insets = useSafeAreaInsets();
 
@@ -31,7 +34,6 @@ export default function HistoriqueScreen({ navigation }: any) {
       setLoading(true);
       console.log("🔍 Récupération de l'historique...");
 
-      // On récupère UNIQUEMENT les commandes terminées
       const data = await supabaseFetch(
         `commandes?select=id,adresse,telephone,total,status,created_at&user_id=eq.${userId}&status=in.(livré,annulé)&order=created_at.desc`
       );
@@ -55,6 +57,26 @@ export default function HistoriqueScreen({ navigation }: any) {
     await fetchHistorique();
     setRefreshing(false);
   }, [fetchHistorique]);
+
+  // ============ FILTRAGE PAR DATE ============
+  const commandesFiltrees = commandes.filter((c) => {
+    const date = new Date(c.created_at);
+    const now = new Date();
+
+    if (filtre === 'semaine') {
+      const ilYa7Jours = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      return date >= ilYa7Jours;
+    }
+
+    if (filtre === 'mois') {
+      return (
+        date.getMonth() === now.getMonth() &&
+        date.getFullYear() === now.getFullYear()
+      );
+    }
+
+    return true; // 'tous'
+  });
 
   const getStatusColor = (status: string) => {
     if (status === 'livré') return '#2E7D32';
@@ -80,8 +102,8 @@ export default function HistoriqueScreen({ navigation }: any) {
   };
 
   const getTotalSpent = () => {
-    return commandes
-      .filter(c => c.status === 'livré')
+    return commandesFiltrees
+      .filter((c) => c.status === 'livré')
       .reduce((sum, c) => sum + (c.total || 0), 0);
   };
 
@@ -114,23 +136,52 @@ export default function HistoriqueScreen({ navigation }: any) {
         </TouchableOpacity>
         <Text style={styles.titre}>Historique</Text>
         <View style={styles.badgeContainer}>
-          <Text style={styles.badgeCount}>{commandes.length}</Text>
+          <Text style={styles.badgeCount}>{commandesFiltrees.length}</Text>
         </View>
+      </View>
+
+      {/* FILTRES */}
+      <View style={styles.filtresContainer}>
+        {([
+          { key: 'semaine', label: '📅 Cette semaine' },
+          { key: 'mois', label: '🗓️ Ce mois' },
+          { key: 'tous', label: '📜 Tous' },
+        ] as { key: Filtre; label: string }[]).map((item) => (
+          <TouchableOpacity
+            key={item.key}
+            style={[
+              styles.filtreBtn,
+              filtre === item.key && styles.filtreBtnActive,
+            ]}
+            onPress={() => setFiltre(item.key)}
+          >
+            <Text
+              style={[
+                styles.filtreBtnText,
+                filtre === item.key && styles.filtreBtnTextActive,
+              ]}
+            >
+              {item.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       <ScrollView
         contentContainerStyle={[
-          commandes.length === 0 ? styles.emptyContainer : styles.scrollContent,
+          commandesFiltrees.length === 0 ? styles.emptyContainer : styles.scrollContent,
           { paddingBottom: Math.max(insets.bottom, 20) + 20 },
         ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {commandes.length === 0 ? (
+        {commandesFiltrees.length === 0 ? (
           <View style={styles.emptyInner}>
             <Text style={styles.emptyEmoji}>🕐</Text>
-            <Text style={styles.emptyTitle}>Aucun historique</Text>
+            <Text style={styles.emptyTitle}>Aucune commande</Text>
             <Text style={styles.emptyText}>
-              Vos commandes terminées apparaîtront ici
+              {filtre === 'tous'
+                ? 'Vos commandes terminées apparaîtront ici'
+                : `Aucune commande ${filtre === 'semaine' ? 'cette semaine' : 'ce mois'}`}
             </Text>
             <TouchableOpacity
               style={styles.shoppingBtn}
@@ -144,7 +195,7 @@ export default function HistoriqueScreen({ navigation }: any) {
             {/* RÉSUMÉ DES DÉPENSES */}
             <View style={styles.summaryCard}>
               <View style={styles.summaryItem}>
-                <Text style={styles.summaryNumber}>{commandes.length}</Text>
+                <Text style={styles.summaryNumber}>{commandesFiltrees.length}</Text>
                 <Text style={styles.summaryLabel}>Commandes</Text>
               </View>
               <View style={styles.summaryDivider} />
@@ -157,7 +208,7 @@ export default function HistoriqueScreen({ navigation }: any) {
             </View>
 
             {/* LISTE */}
-            {commandes.map((commande) => (
+            {commandesFiltrees.map((commande) => (
               <View key={commande.id} style={styles.commandeCard}>
                 <View style={styles.commandeHeader}>
                   <Text style={styles.commandeNumero}>Commande N° {commande.id}</Text>
@@ -221,6 +272,36 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   badgeCount: { color: 'white', fontSize: 14, fontWeight: 'bold' },
+
+  // ✅ Filtres
+  filtresContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  filtreBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 20,
+    backgroundColor: 'white',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+  },
+  filtreBtnActive: {
+    backgroundColor: '#2E7D32',
+    borderColor: '#2E7D32',
+  },
+  filtreBtnText: {
+    fontSize: 12,
+    color: '#666',
+    fontWeight: '600',
+  },
+  filtreBtnTextActive: {
+    color: 'white',
+  },
 
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { marginTop: 15, fontSize: 16, color: '#666' },
