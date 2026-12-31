@@ -4,18 +4,17 @@ import { supabaseFetch } from '../context/SupabaseContext';
 export type Partenaire = {
   id: number;
   nom: string;
-  categorie: string;
   logo: string;
+  categorie: string;
   description: string;
+  telephone: string;
+  adresse: string;
   offre: string;
   code_promo: string;
-  adresse: string;
-  telephone: string;
-  whatsapp: string;
-  site_web: string;
-  actif: boolean;
-  ordre: number;
-  date_expiration: string | null;   // ✅ AJOUTÉ
+  date_debut?: string | null;       // ✅ AJOUT
+  date_expiration?: string | null;
+  ordre?: number;
+  actif?: boolean;
 };
 
 // ============ CHARGER TOUS LES PARTENAIRES ============

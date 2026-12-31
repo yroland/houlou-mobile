@@ -9,11 +9,10 @@ import { lightHaptic } from '../utils/haptics';
 
 const { width } = Dimensions.get('window');
 const CAROUSEL_HEIGHT = 180;
-const CARD_WIDTH = width - 30;
+const CARD_WIDTH = width - 60;  // ✅ corrigé : 30px de marge de chaque côté
 const CARD_PADDING = 15;
-const SCROLL_INTERVAL = 5000;   // ✅ 5 secondes (standard Uber Eats)
+const SCROLL_INTERVAL = 5000;
 
-// ============ COULEURS DE DÉGRADÉ PAR CATÉGORIE ============
 const GRADIENTS: { [key: string]: [string, string] } = {
   'Restaurant':   ['#FF8C42', '#E65100'],
   'Banque':       ['#2196F3', '#0D47A1'],
@@ -34,7 +33,6 @@ export default function AdsCarousel({ partenaires, onPress }: Props) {
   const autoScrollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const isUserInteracting = useRef(false);
 
-  // ============ AUTO-SCROLL ============
   useEffect(() => {
     if (partenaires.length <= 1) return;
 
@@ -56,13 +54,10 @@ export default function AdsCarousel({ partenaires, onPress }: Props) {
     startAutoScroll();
 
     return () => {
-      if (autoScrollTimer.current) {
-        clearInterval(autoScrollTimer.current);
-      }
+      if (autoScrollTimer.current) clearInterval(autoScrollTimer.current);
     };
   }, [partenaires.length]);
 
-  // ============ DÉTECTION DU SCROLL MANUEL ============
   const handleScrollBegin = () => {
     isUserInteracting.current = true;
   };
@@ -71,19 +66,13 @@ export default function AdsCarousel({ partenaires, onPress }: Props) {
     const offsetX = event.nativeEvent.contentOffset.x;
     const index = Math.round(offsetX / (CARD_WIDTH + CARD_PADDING));
     setCurrentIndex(index);
-
-    // Reprend l'auto-scroll 3s après interaction manuelle
-    setTimeout(() => {
-      isUserInteracting.current = false;
-    }, 3000);
+    setTimeout(() => { isUserInteracting.current = false; }, 3000);
   };
 
-  // ============ DÉTECTION IMAGE VS EMOJI ============
   const isImageUrl = (logo: string) => {
     return logo?.startsWith('http://') || logo?.startsWith('https://');
   };
 
-  // ============ RENDU D'UNE CARTE ============
   const renderCard = (partenaire: Partenaire) => {
     const gradient = GRADIENTS[partenaire.categorie] || GRADIENTS['Partenaire'];
     const imageUrl = isImageUrl(partenaire.logo);
@@ -93,10 +82,7 @@ export default function AdsCarousel({ partenaires, onPress }: Props) {
         key={partenaire.id}
         activeOpacity={0.9}
         style={styles.cardTouchable}
-        onPress={() => {
-          lightHaptic();
-          onPress(partenaire);
-        }}
+        onPress={() => { lightHaptic(); onPress(partenaire); }}
       >
         <LinearGradient
           colors={gradient}
@@ -105,40 +91,27 @@ export default function AdsCarousel({ partenaires, onPress }: Props) {
           style={styles.card}
         >
           <View style={styles.cardContent}>
-            {/* Logo : Image ou Emoji */}
             <View style={styles.logoContainer}>
               {imageUrl ? (
-                <Image
-                  source={{ uri: partenaire.logo }}
-                  style={styles.logoImage}
-                  resizeMode="cover"
-                />
+                <Image source={{ uri: partenaire.logo }} style={styles.logoImage} resizeMode="cover" />
               ) : (
                 <Text style={styles.logoEmoji}>{partenaire.logo}</Text>
               )}
             </View>
 
-            {/* Infos */}
             <View style={styles.infoContainer}>
               <View style={styles.badgeContainer}>
                 <Text style={styles.badgeText}>{partenaire.categorie}</Text>
               </View>
-              <Text style={styles.nom} numberOfLines={1}>
-                {partenaire.nom}
-              </Text>
-              <Text style={styles.offre} numberOfLines={2}>
-                {partenaire.offre}
-              </Text>
+              <Text style={styles.nom} numberOfLines={1}>{partenaire.nom}</Text>
+              <Text style={styles.offre} numberOfLines={2}>{partenaire.offre}</Text>
               {partenaire.code_promo && (
                 <View style={styles.codeContainer}>
-                  <Text style={styles.codeText}>
-                    Code : {partenaire.code_promo}
-                  </Text>
+                  <Text style={styles.codeText}>Code : {partenaire.code_promo}</Text>
                 </View>
               )}
             </View>
 
-            {/* Flèche */}
             <View style={styles.arrowContainer}>
               <Text style={styles.arrow}>→</Text>
             </View>
@@ -167,16 +140,12 @@ export default function AdsCarousel({ partenaires, onPress }: Props) {
         {partenaires.map(renderCard)}
       </ScrollView>
 
-      {/* Indicateurs de position */}
       {partenaires.length > 1 && (
         <View style={styles.indicators}>
           {partenaires.map((_, index) => (
             <View
               key={index}
-              style={[
-                styles.indicator,
-                index === currentIndex && styles.indicatorActive,
-              ]}
+              style={[styles.indicator, index === currentIndex && styles.indicatorActive]}
             />
           ))}
         </View>
@@ -186,16 +155,12 @@ export default function AdsCarousel({ partenaires, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    marginBottom: 15,
-  },
+  container: { marginBottom: 15 },
   scrollContent: {
-    paddingHorizontal: 15,
+    paddingHorizontal: 15,  // ✅ 15px de padding à gauche et à droite
     paddingVertical: 5,
   },
-  cardTouchable: {
-    marginRight: CARD_PADDING,
-  },
+  cardTouchable: { marginRight: CARD_PADDING },
   card: {
     width: CARD_WIDTH,
     height: CAROUSEL_HEIGHT,
@@ -207,21 +172,12 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
   },
-  cardContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
+  cardContent: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   logoContainer: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
+    width: 70, height: 70, borderRadius: 35,
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 15,
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
+    justifyContent: 'center', alignItems: 'center',
+    marginRight: 15, borderWidth: 2, borderColor: 'rgba(255, 255, 255, 0.4)',
     overflow: 'hidden',
   },
   logoEmoji: { fontSize: 38 },
@@ -230,75 +186,38 @@ const styles = StyleSheet.create({
   badgeContainer: {
     alignSelf: 'flex-start',
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 10,
-    marginBottom: 6,
+    paddingHorizontal: 10, paddingVertical: 3,
+    borderRadius: 10, marginBottom: 6,
   },
   badgeText: {
-    fontSize: 10,
-    color: 'white',
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    fontSize: 10, color: 'white', fontWeight: '700',
+    letterSpacing: 0.5, textTransform: 'uppercase',
   },
-  nom: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: 'white',
-    marginBottom: 4,
-  },
+  nom: { fontSize: 20, fontWeight: 'bold', color: 'white', marginBottom: 4 },
   offre: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.95)',
-    lineHeight: 18,
-    marginBottom: 6,
+    fontSize: 13, color: 'rgba(255, 255, 255, 0.95)',
+    lineHeight: 18, marginBottom: 6,
   },
   codeContainer: {
     alignSelf: 'flex-start',
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
+    paddingHorizontal: 8, paddingVertical: 3,
+    borderRadius: 8, borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.4)',
     borderStyle: 'dashed',
   },
-  codeText: {
-    fontSize: 10,
-    color: 'white',
-    fontWeight: 'bold',
-    letterSpacing: 1,
-  },
+  codeText: { fontSize: 10, color: 'white', fontWeight: 'bold', letterSpacing: 1 },
   arrowContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 32, height: 32, borderRadius: 16,
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: 'center', alignItems: 'center',
     marginLeft: 8,
   },
-  arrow: {
-    fontSize: 18,
-    color: 'white',
-    fontWeight: 'bold',
-  },
+  arrow: { fontSize: 18, color: 'white', fontWeight: 'bold' },
   indicators: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 10,
-    gap: 6,
+    flexDirection: 'row', justifyContent: 'center',
+    alignItems: 'center', marginTop: 10, gap: 6,
   },
-  indicator: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#CCC',
-  },
-  indicatorActive: {
-    width: 20,
-    backgroundColor: '#FF8C42',
-  },
+  indicator: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#CCC' },
+  indicatorActive: { width: 20, backgroundColor: '#FF8C42' },
 });
